@@ -90,38 +90,52 @@ export async function POST(req: Request) {
       { role: 'user', parts: [{ text: pergunta }] },
     ];
 
-    const resposta = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(chaveGemini)}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: instrucaoSistema }] },
-          contents,
-          generationConfig: { temperature: 0.3, maxOutputTokens: 650 },
-        }),
-      },
-    );
+    const modelos = ['gemini-3-flash-preview', 'gemini-flash-latest', 'gemini-flash-lite-latest'];
+    let texto: string | undefined;
+    let modeloUsado = modelos[0];
 
-    if (!resposta.ok) {
-      return NextResponse.json({ modoResposta: 'fallback_local' }, { status: 200 });
+    for (const modelo of modelos) {
+      const resposta = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': chaveGemini,
+          },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: instrucaoSistema }] },
+            contents,
+            generationConfig: { temperature: 0.3, maxOutputTokens: 1400 },
+          }),
+        },
+      );
+
+      if (!resposta.ok) continue;
+
+      const json = (await resposta.json()) as {
+        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      };
+      const candidato = json.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+      if (candidato) {
+        texto = candidato;
+        modeloUsado = modelo;
+        break;
+      }
     }
 
-    const json = (await resposta.json()) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-    };
-    const texto = json.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
     if (!texto) {
       return NextResponse.json({ modoResposta: 'fallback_local' }, { status: 200 });
     }
 
+    const rotuloModelo = modeloUsado.includes('lite') ? 'Gemini Flash-Lite' : 'Gemini Flash';
     return NextResponse.json({
       modoResposta: 'gemini',
       texto,
       fontes: [
         modo === 'interno'
-          ? `IA Gemini 2.5 • Base Operacional (${body.contextoInterno?.perfil?.toUpperCase() ?? 'INTERNO'})`
-          : 'IA Gemini 2.5 • Catálogo Oficial SENAI / ZEISS',
+          ? `IA ${rotuloModelo} • Base Operacional (${body.contextoInterno?.perfil?.toUpperCase() ?? 'INTERNO'})`
+          : `IA ${rotuloModelo} • Catálogo Oficial SENAI / ZEISS`,
       ],
     });
   } catch {
