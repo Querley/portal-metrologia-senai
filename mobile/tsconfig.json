@@ -13,9 +13,7 @@
     "noEmit": true,
     "baseUrl": ".",
     "paths": {
-      "@lib/*": ["../lib/*"],
-      "react": ["../node_modules/@types/react"],
-      "@supabase/supabase-js": ["../node_modules/@supabase/supabase-js"]
+      "@lib/*": ["../lib/*"]
     }
   },
   "include": ["index.ts", "App.tsx", "src/**/*.ts", "src/**/*.tsx", "src/**/*.d.ts", "../lib/**/*.ts"],

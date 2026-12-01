@@ -34,6 +34,11 @@ import {
 import { necessidadesCliente } from '@lib/solicitacao';
 import { obterSupabaseMobile } from '../supabase';
 import { CORES, estilosComuns } from '../theme';
+import {
+  obterCorpoUploadAnexo,
+  selecionarDocumentosMobile,
+  type AnexoSelecionadoMobile,
+} from '../utils/selecionarDocumentos';
 
 function normalizarPrazoServicoParaDataIso(valor: string): string {
   const limpo = valor.trim();
@@ -78,7 +83,7 @@ export function ClientAreaScreen({
     new Date(Date.now() + 15 * 86_400_000).toISOString().slice(0, 10),
   );
   const [novaDescricao, setNovaDescricao] = useState('');
-  const [arquivosNovoTrabalho, setArquivosNovoTrabalho] = useState<File[]>([]);
+  const [arquivosNovoTrabalho, setArquivosNovoTrabalho] = useState<AnexoSelecionadoMobile[]>([]);
   const [aviso, setAviso] = useState('');
   const [erro, setErro] = useState('');
 
@@ -265,20 +270,9 @@ export function ClientAreaScreen({
     await carregarMensagensCliente(trabalhoAtivo.id);
   }
 
-  function selecionarArquivosWeb() {
-    if (typeof document === 'undefined') {
-      setAviso('Seleção de arquivos disponível no navegador (no Android nativo usará o seletor do sistema).');
-      return;
-    }
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.multiple = true;
-    input.accept = '.pdf,.step,.stp,.iges,.igs,.png,.jpg,.jpeg';
-    input.onchange = () => {
-      const lista = Array.from(input.files ?? []);
-      if (lista.length > 0) setArquivosNovoTrabalho((atuais) => [...atuais, ...lista]);
-    };
-    input.click();
+  async function selecionarArquivosWeb() {
+    const lista = await selecionarDocumentosMobile();
+    if (lista.length > 0) setArquivosNovoTrabalho((atuais) => [...atuais, ...lista]);
   }
 
   async function registrarNovoTrabalho() {
@@ -325,9 +319,10 @@ export function ClientAreaScreen({
         continue;
       }
       const caminho = caminhoAnexoSolicitacao(resultado.solicitacao_id, arquivo);
+      const corpoUpload = await obterCorpoUploadAnexo(arquivo);
       const up = await supabase.storage
         .from('solicitacoes')
-        .upload(caminho, arquivo, { contentType: tipo, upsert: false });
+        .upload(caminho, corpoUpload, { contentType: tipo, upsert: false });
       if (up.error) {
         falharam.push(arquivo.name);
         continue;

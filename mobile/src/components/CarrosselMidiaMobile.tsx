@@ -4,49 +4,10 @@ import type { MidiaEquipamento } from '@lib/equipamentos';
 import type { IdiomaPublico } from '@lib/idioma-publico';
 import { traduzirTextoPublico } from '@lib/traducao-publica';
 import { CORES } from '../theme';
+import { resolverUrlMidia } from '../utils/midiaUrl';
+import { VideoAutoPlayMudo } from './VideoPlayerMidia';
 
-export function VideoAutoPlayMudo({
-  src,
-  poster,
-  rotulo,
-}: {
-  src: string;
-  poster?: string;
-  rotulo: string;
-}) {
-  return (
-    <video
-      key={src}
-      ref={(el) => {
-        if (el) {
-          el.muted = true;
-          el.defaultMuted = true;
-        }
-      }}
-      src={src}
-      poster={poster}
-      aria-label={rotulo}
-      autoPlay
-      muted
-      loop
-      playsInline
-      controls
-      preload="metadata"
-      onLoadedMetadata={(e) => {
-        const vid = e.currentTarget;
-        vid.muted = true;
-        void vid.play().catch(() => undefined);
-      }}
-      style={{
-        width: '100%',
-        height: '100%',
-        objectFit: 'contain',
-        backgroundColor: '#061f30',
-        display: 'block',
-      }}
-    />
-  );
-}
+export { VideoAutoPlayMudo };
 
 export function MidiaLockedMobile({
   midia,
@@ -60,6 +21,7 @@ export function MidiaLockedMobile({
   const t = (chave: string) => traduzirTextoPublico(chave, idioma);
   const ehRecortePng = midia.src.endsWith('.png');
   const corFundo = fundoClaro || ehRecortePng ? '#ffffff' : '#061f30';
+  const uriImagem = resolverUrlMidia(midia.src) ?? midia.src;
 
   return (
     <View style={[styles.palcoLocked, { backgroundColor: corFundo }]}>
@@ -71,10 +33,10 @@ export function MidiaLockedMobile({
         />
       ) : (
         <Image
-          source={{ uri: midia.src }}
+          source={{ uri: uriImagem }}
           resizeMode="contain"
           accessibilityLabel={t(midia.alt)}
-          style={ehRecortePng ? { padding: 10 } : undefined}
+          style={[{ width: '100%', height: '100%' }, ehRecortePng ? { padding: 10 } : undefined]}
         />
       )}
     </View>
@@ -181,7 +143,7 @@ const styles = StyleSheet.create({
   },
   palcoLocked: {
     width: '100%',
-    aspectRatio: '16 / 9',
+    aspectRatio: 16 / 9,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',

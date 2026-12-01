@@ -183,12 +183,19 @@ npm install
 npx expo start
 ```
 
-Você pode abrir no **Expo Go** (Android/iOS), emulador Android (`npm run android`) ou navegador (`npm run web`). As variáveis públicas do Supabase (`EXPO_PUBLIC_SUPABASE_URL` e `EXPO_PUBLIC_SUPABASE_ANON_KEY`) ficam em `mobile/.env` (não versionado). Para validar a tipagem do app mobile:
+Você pode abrir no **Expo Go** (Android/iOS), emulador Android (`npm run android`) ou navegador (`npm run web`). As variáveis públicas (`EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY`, `EXPO_PUBLIC_PORTAL_URL`) ficam em `mobile/.env` (não versionado).
+
+Para gerar o `.apk` instalável no Android (localmente ou via `.github/workflows/android-apk.yml` no GitHub Actions):
 
 ```bash
 cd mobile
-npm run typecheck
+npx expo prebuild --platform android
+cd android && ./gradlew assembleRelease
 ```
+
+## Integração MCP & Google Calendar
+
+O portal expõe um servidor **Model Context Protocol (MCP)** em `/api/mcp` (`GET` para descoberta de ferramentas e `POST` JSON-RPC 2.0) com suporte a `listar_agenda_laboratorio`, `verificar_disponibilidade_equipamento` e `gerar_link_google_calendar` (incluindo exportação `.ics` e agendamento direto na aba **Execuções** do app).
 
 ## Arquitetura e segurança
 

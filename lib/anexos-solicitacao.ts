@@ -23,7 +23,9 @@ export function tipoMimeArmazenado(arquivo: Pick<File, 'name' | 'type'>): string
   return null;
 }
 
-export function validarAnexosSolicitacao(arquivos: File[]): string | null {
+export function validarAnexosSolicitacao(
+  arquivos: ReadonlyArray<Pick<File, 'name' | 'type' | 'size'>>,
+): string | null {
   if (arquivos.length > MAXIMO_ANEXOS_SOLICITACAO) return 'Envie no máximo cinco arquivos por solicitação.';
   for (const arquivo of arquivos) {
     const tipo = tipoMimeArmazenado(arquivo);
