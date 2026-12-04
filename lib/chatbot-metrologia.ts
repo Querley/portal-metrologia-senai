@@ -2078,48 +2078,84 @@ function resolverUrlApiChatbot(): string | null {
   return null;
 }
 
-function compactarContextoParaIa(contexto: ContextoOperacionalLaboratorio) {
+function compactarContextoParaIa(contexto: ContextoOperacionalLaboratorio, pergunta: string) {
+  const matchCodigo = pergunta.match(/(?:sol-?|#|servi[cç]o\s*|protocolo\s*)(\d{1,5})/i);
+  const codigoAlvo = matchCodigo ? Number(matchCodigo[1]) : null;
+  const ordenaPorRelevancia = <T extends { codigo?: number; solicitacao_codigo?: number }>(lista: T[]) => {
+    if (!codigoAlvo) return lista;
+    return [...lista].sort((a, b) => {
+      const aMatch = (a.codigo ?? a.solicitacao_codigo) === codigoAlvo ? 1 : 0;
+      const bMatch = (b.codigo ?? b.solicitacao_codigo) === codigoAlvo ? 1 : 0;
+      return bMatch - aMatch;
+    });
+  };
+
+  const sols = ordenaPorRelevancia(contexto.solicitacoes ?? []).slice(0, 20);
+  const orcs = ordenaPorRelevancia(contexto.orcamentos ?? []).slice(0, 20);
+  const execs = ordenaPorRelevancia(contexto.execucoes ?? []).slice(0, 20);
+  const inds = ordenaPorRelevancia(contexto.indicadores ?? []).slice(0, 20);
+  const convs = ordenaPorRelevancia(contexto.conversas ?? []).slice(0, 12);
+
   return {
     perfil: contexto.perfil,
     origemDados: contexto.origemDados,
     atualizadoEm: contexto.atualizadoEm,
-    solicitacoes: contexto.solicitacoes.slice(0, 25).map((s) => ({
-      id: s.id,
+    solicitacoes: sols.map((s) => ({
+      solicitacao_id: s.solicitacao_id,
       codigo: s.codigo,
       empresa: s.empresa,
       necessidade: s.necessidade,
-      material: s.material,
       quantidade: s.quantidade,
-      prazo_servico: s.prazo_servico,
-      status: s.status,
+      estado: s.estado,
+      estado_pre_proposta: s.estado_pre_proposta,
       descricao: (s.descricao ?? '').slice(0, 240),
+      anexos: (contexto.anexosPorSolicitacao?.[s.solicitacao_id] ?? []).map((a) => a.nome_original),
     })),
-    anexos: contexto.anexos.slice(0, 25),
-    orcamentos: contexto.orcamentos.slice(0, 25),
-    execucoes: contexto.execucoes.slice(0, 25).map((e) => ({
+    orcamentos: orcs.map((o) => ({
+      versao_id: o.versao_id,
+      solicitacao_codigo: o.solicitacao_codigo,
+      empresa: o.empresa,
+      servico_slug: o.servico_slug,
+      estado: o.estado,
+      preco_final: o.preco_final,
+      custo_congelado: o.custo_congelado,
+    })),
+    execucoes: execs.map((e) => ({
       execucao_id: e.execucao_id,
       solicitacao_codigo: e.solicitacao_codigo,
       empresa_nome: e.empresa_nome,
+      servico_slug: e.servico_slug,
       estado: e.estado,
+      fechamento_estado: e.fechamento_estado,
       responsavel_nome: e.responsavel_nome,
       retrabalho: e.retrabalho,
-      aprendizado: (e.aprendizado ?? '').slice(0, 240),
-      etapas: e.etapas.map((et) => ({
+      aprendizado: (e.aprendizado ?? '').slice(0, 200),
+      etapas: (e.etapas ?? []).map((et) => ({
         ordem: et.ordem,
         nome: et.nome,
         estado: et.estado,
         percentual: et.percentual,
       })),
     })),
-    indicadores: contexto.indicadores.slice(0, 25),
-    conversas: contexto.conversas.slice(0, 15).map((c) => ({
+    indicadores: inds.map((i) => ({
+      solicitacao_codigo: i.solicitacao_codigo,
+      empresa_nome: i.empresa_nome,
+      servico_slug: i.servico_slug,
+      horas_estimadas: i.horas_estimadas,
+      horas_realizadas: i.horas_realizadas,
+      desvio_esforco: i.desvio_esforco,
+      esforco_assertivo: i.esforco_assertivo,
+      licao_estado: i.licao_estado,
+      licao_resumo: (i.licao_resumo ?? '').slice(0, 180),
+    })),
+    conversas: convs.map((c) => ({
       solicitacao_id: c.solicitacao_id,
       codigo: c.codigo,
       empresa: c.empresa,
-      mensagens: c.mensagens.slice(-3).map((m) => ({
+      mensagens: (c.mensagens ?? []).slice(-3).map((m) => ({
         autor_tipo: m.autor_tipo,
         autor_nome: m.autor_nome,
-        conteudo: (m.conteudo ?? '').slice(0, 200),
+        conteudo: (m.conteudo ?? '').slice(0, 180),
         criado_em: m.criado_em,
       })),
     })),
@@ -2185,7 +2221,7 @@ export async function consultarChatbotInternoComIa(params: {
           idioma: 'pt-BR',
           pergunta: params.pergunta,
           historico: params.historico.slice(-6),
-          contextoInterno: compactarContextoParaIa(params.contexto),
+          contextoInterno: compactarContextoParaIa(params.contexto, params.pergunta),
         }),
       });
       if (res.ok) {

@@ -156,7 +156,42 @@ export function ConhecimentoTab({
   }, [contexto.indicadores]);
   const maxAssunto = Math.max(1, ...topAssuntos.map(([, v]) => v));
 
-  const comparativoHoras = contexto.indicadores.slice(0, 5);
+  const [filtroHoras, setFiltroHoras] = useState<'desvios' | 'assertivos' | 'maior_carga' | 'recentes'>('desvios');
+  const [dropdownHorasAberto, setDropdownHorasAberto] = useState(false);
+
+  const OPCOES_FILTRO_HORAS: Array<{ id: typeof filtroHoras; rotulo: string }> = [
+    { id: 'desvios', rotulo: 'Maiores desvios' },
+    { id: 'assertivos', rotulo: 'Mais assertivos' },
+    { id: 'maior_carga', rotulo: 'Maior carga' },
+    { id: 'recentes', rotulo: 'Mais recentes' },
+  ];
+
+  const comparativoHoras = useMemo(() => {
+    const lista = [...contexto.indicadores].filter(
+      (i) => Number(i.horas_estimadas ?? 0) > 0 || Number(i.horas_realizadas ?? 0) > 0,
+    );
+    if (filtroHoras === 'desvios') {
+      lista.sort(
+        (a, b) =>
+          Math.abs(Number(b.horas_realizadas ?? 0) - Number(b.horas_estimadas ?? 0)) -
+          Math.abs(Number(a.horas_realizadas ?? 0) - Number(a.horas_estimadas ?? 0)),
+      );
+    } else if (filtroHoras === 'assertivos') {
+      lista.sort(
+        (a, b) =>
+          Math.abs(Number(a.horas_realizadas ?? 0) - Number(a.horas_estimadas ?? 0)) -
+          Math.abs(Number(b.horas_realizadas ?? 0) - Number(b.horas_estimadas ?? 0)),
+      );
+    } else if (filtroHoras === 'maior_carga') {
+      lista.sort(
+        (a, b) =>
+          Math.max(Number(b.horas_estimadas ?? 0), Number(b.horas_realizadas ?? 0)) -
+          Math.max(Number(a.horas_estimadas ?? 0), Number(a.horas_realizadas ?? 0)),
+      );
+    }
+    return lista.slice(0, 5);
+  }, [contexto.indicadores, filtroHoras]);
+
   const maxHoras = Math.max(
     1,
     ...comparativoHoras.flatMap((i) => [
@@ -164,6 +199,42 @@ export function ConhecimentoTab({
       Number(i.horas_realizadas ?? 0),
     ]),
   );
+
+  const conhecimentoLicoes = useMemo(() => {
+    const mapaServ = new Map<string, { somaAbs: number; qtd: number }>();
+    for (const ind of contexto.indicadores) {
+      const est = Number(ind.horas_estimadas ?? 0);
+      const real = Number(ind.horas_realizadas ?? 0);
+      if (est <= 0) continue;
+      const atual = mapaServ.get(ind.servico_slug) ?? { somaAbs: 0, qtd: 0 };
+      atual.somaAbs += Math.abs(real - est) / est;
+      atual.qtd += 1;
+      mapaServ.set(ind.servico_slug, atual);
+    }
+    let piorServ = '';
+    let piorErro = 0;
+    for (const [slug, v] of mapaServ.entries()) {
+      const m = (v.somaAbs / v.qtd) * 100;
+      if (m > piorErro) {
+        piorErro = m;
+        piorServ = slug;
+      }
+    }
+    return {
+      alertaDesvio: piorServ
+        ? `${piorServ} concentra o maior erro médio de estimativa (${Math.round(piorErro)}%). Use o Simulador Q1–Q3 abaixo antes de orçar.`
+        : 'Sem desvios relevantes registrados nas estimativas.',
+      alertaCobertura:
+        semLicao > 0
+          ? `${semLicao} execução(ões) ainda não têm lição registrada — toque para localizar e documentar.`
+          : emValidacao > 0
+            ? `${emValidacao} lição(ões) aguardando formalização do Validador/Admin.`
+            : '100% das execuções comparáveis possuem lições registradas.',
+      temaDominante: topAssuntos[0]
+        ? `Tema mais recorrente: "${topAssuntos[0][0]}" (${topAssuntos[0][1]} ocorrências).`
+        : 'Nenhum tema recorrente catalogado ainda.',
+    };
+  }, [contexto.indicadores, emValidacao, semLicao, topAssuntos]);
 
   const indicadoresVisiveis = useMemo(() => {
     return contexto.indicadores
@@ -194,6 +265,29 @@ export function ConhecimentoTab({
 
   return (
     <View>
+      {/* BLOCO 1: Síntese & Conhecimento Aprendido */}
+      <View style={[estilosComuns.card, { borderLeftWidth: 4, borderLeftColor: CORES.azulPrincipal }]}>
+        <Text style={estilosComuns.badge}>1. CONHECIMENTO & CALIBRAÇÃO</Text>
+        <Text style={estilosComuns.tituloSecao}>O que aprendemos até aqui</Text>
+        <View style={{ gap: 8, marginTop: 8 }}>
+          <View style={styles.insightBox}>
+            <Text style={styles.insightTitulo}>📐 Precisão das estimativas</Text>
+            <Text style={styles.insightTexto}>{conhecimentoLicoes.alertaDesvio}</Text>
+          </View>
+          <TouchableOpacity
+            style={styles.insightBox}
+            onPress={() => setFiltro(semLicao > 0 ? 'sem_licao' : emValidacao > 0 ? 'em_validacao' : 'todos')}
+          >
+            <Text style={styles.insightTitulo}>📝 Cobertura de conhecimento</Text>
+            <Text style={styles.insightTexto}>{conhecimentoLicoes.alertaCobertura}</Text>
+          </TouchableOpacity>
+          <View style={styles.insightBox}>
+            <Text style={styles.insightTitulo}>🏷️ Padrão identificado</Text>
+            <Text style={styles.insightTexto}>{conhecimentoLicoes.temaDominante}</Text>
+          </View>
+        </View>
+      </View>
+
       {/* KPIs clicáveis */}
       <View style={styles.gradeKpis}>
         {[
@@ -238,11 +332,44 @@ export function ConhecimentoTab({
         ]}
       />
 
-      {/* Gráfico de Barras Duplas: Horas Estimadas vs Realizadas */}
+      {/* Gráfico de Barras Duplas: Horas Estimadas vs Realizadas com Dropdown */}
       {comparativoHoras.length > 0 && (
         <View style={estilosComuns.card}>
-          <Text style={estilosComuns.tituloSecao}>Esforço: Estimado × Realizado</Text>
-          <View style={{ flexDirection: 'row', gap: 12, marginTop: 4, marginBottom: 8 }}>
+          <View style={estilosComuns.linhaEntre}>
+            <Text style={[estilosComuns.tituloSecao, { flex: 1 }]}>Esforço: Estimado × Realizado</Text>
+            <TouchableOpacity
+              style={styles.dropdownBtn}
+              onPress={() => setDropdownHorasAberto((a) => !a)}
+            >
+              <Text style={styles.dropdownBtnTexto}>
+                {OPCOES_FILTRO_HORAS.find((o) => o.id === filtroHoras)?.rotulo} ▾
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          {dropdownHorasAberto && (
+            <View style={styles.dropdownMenu}>
+              {OPCOES_FILTRO_HORAS.map((op) => {
+                const ativo = filtroHoras === op.id;
+                return (
+                  <TouchableOpacity
+                    key={op.id}
+                    style={[styles.dropdownItem, ativo && styles.dropdownItemAtivo]}
+                    onPress={() => {
+                      setFiltroHoras(op.id);
+                      setDropdownHorasAberto(false);
+                    }}
+                  >
+                    <Text style={[styles.dropdownItemTexto, ativo && { color: CORES.azulPrincipal, fontWeight: '800' }]}>
+                      {ativo ? '✓ ' : ''}{op.rotulo}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          )}
+
+          <View style={{ flexDirection: 'row', gap: 12, marginTop: 6, marginBottom: 8 }}>
             <Text style={styles.legendaMini}>🟦 Estimado</Text>
             <Text style={styles.legendaMini}>🟩 No prazo</Text>
             <Text style={styles.legendaMini}>🟥 Acima</Text>
@@ -588,4 +715,38 @@ const styles = StyleSheet.create({
     padding: 8,
     borderRadius: 8,
   },
+  insightBox: {
+    backgroundColor: CORES.fundoClaro,
+    borderRadius: 8,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: CORES.borda,
+  },
+  insightTitulo: { fontSize: 12, fontWeight: '800', color: CORES.azulEscuro },
+  insightTexto: { fontSize: 12, color: CORES.texto, marginTop: 2, lineHeight: 17 },
+  dropdownBtn: {
+    backgroundColor: CORES.fundoClaro,
+    borderWidth: 1,
+    borderColor: CORES.borda,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  dropdownBtnTexto: { fontSize: 11, fontWeight: '700', color: CORES.azulEscuro },
+  dropdownMenu: {
+    backgroundColor: CORES.branco,
+    borderWidth: 1,
+    borderColor: CORES.borda,
+    borderRadius: 8,
+    marginTop: 6,
+    overflow: 'hidden',
+  },
+  dropdownItem: {
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: CORES.borda,
+  },
+  dropdownItemAtivo: { backgroundColor: '#eff6ff' },
+  dropdownItemTexto: { fontSize: 12, color: CORES.texto },
 });

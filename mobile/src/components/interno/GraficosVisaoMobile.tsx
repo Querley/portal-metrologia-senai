@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { formatarDinheiro } from '@lib/calculos';
 import type { ContextoOperacionalLaboratorio } from '@lib/chatbot-metrologia';
@@ -194,8 +194,43 @@ export function GraficosVisaoMobile({
   const maxServico = Math.max(1, ...topServicos.map(([, v]) => v));
   const totalSolicitacoes = Math.max(1, contexto.solicitacoes.length);
 
-  // BI 3: Barras Verticais Agrupadas — Planejado vs Realizado (Horas)
-  const comparativoHoras = contexto.indicadores.slice(0, 5);
+  // BI 3: Barras Verticais Agrupadas — Planejado vs Realizado (Horas) com filtro Dropdown
+  const [filtroHoras, setFiltroHoras] = useState<'estouros' | 'eficientes' | 'maior_carga' | 'recentes'>('estouros');
+  const [dropdownHorasAberto, setDropdownHorasAberto] = useState(false);
+
+  const OPCOES_FILTRO_HORAS: Array<{ id: typeof filtroHoras; rotulo: string }> = [
+    { id: 'estouros', rotulo: 'Maiores estouros' },
+    { id: 'eficientes', rotulo: 'Mais eficientes' },
+    { id: 'maior_carga', rotulo: 'Maior carga horária' },
+    { id: 'recentes', rotulo: 'Mais recentes' },
+  ];
+
+  const comparativoHoras = useMemo(() => {
+    const lista = [...contexto.indicadores].filter(
+      (i) => Number(i.horas_estimadas ?? 0) > 0 || Number(i.horas_realizadas ?? 0) > 0,
+    );
+    if (filtroHoras === 'estouros') {
+      lista.sort(
+        (a, b) =>
+          (Number(b.horas_realizadas ?? 0) - Number(b.horas_estimadas ?? 0)) -
+          (Number(a.horas_realizadas ?? 0) - Number(a.horas_estimadas ?? 0)),
+      );
+    } else if (filtroHoras === 'eficientes') {
+      lista.sort((a, b) => {
+        const rA = Number(a.horas_realizadas ?? 0) / Math.max(1, Number(a.horas_estimadas ?? 1));
+        const rB = Number(b.horas_realizadas ?? 0) / Math.max(1, Number(b.horas_estimadas ?? 1));
+        return rA - rB;
+      });
+    } else if (filtroHoras === 'maior_carga') {
+      lista.sort(
+        (a, b) =>
+          Math.max(Number(b.horas_estimadas ?? 0), Number(b.horas_realizadas ?? 0)) -
+          Math.max(Number(a.horas_estimadas ?? 0), Number(a.horas_realizadas ?? 0)),
+      );
+    }
+    return lista.slice(0, 5);
+  }, [contexto.indicadores, filtroHoras]);
+
   const maxHoras = Math.max(
     1,
     ...comparativoHoras.flatMap((i) => [
@@ -204,37 +239,85 @@ export function GraficosVisaoMobile({
     ]),
   );
 
+  // Bloco 1: Conhecimento Acionável (Gargalo + Desvio por Serviço + Qualidade)
+  const conhecimentoVisao = useMemo(() => {
+    let gargalo = 'Operação equilibrada sem acúmulo crítico.';
+    let destinoGargalo: 'solicitacoes' | 'orcamentos' | 'execucao' = 'execucao';
+    if (orcValidacao >= semProposta && orcValidacao > 0) {
+      gargalo = `${orcValidacao} pré-proposta(s) parada(s) em validação comercial.`;
+      destinoGargalo = 'orcamentos';
+    } else if (semProposta > 0) {
+      gargalo = `${semProposta} solicitação(ões) ativada(s) aguardando elaboração de pré-proposta.`;
+      destinoGargalo = 'solicitacoes';
+    } else if (emExecucao > 0) {
+      gargalo = `${emExecucao} execução(ões) em andamento no laboratório.`;
+      destinoGargalo = 'execucao';
+    }
+
+    const desviosPorServico = new Map<string, { soma: number; qtd: number }>();
+    for (const ind of contexto.indicadores) {
+      const est = Number(ind.horas_estimadas ?? 0);
+      const real = Number(ind.horas_realizadas ?? 0);
+      if (est <= 0) continue;
+      const diffPct = ((real - est) / est) * 100;
+      const atual = desviosPorServico.get(ind.servico_slug) ?? { soma: 0, qtd: 0 };
+      atual.soma += diffPct;
+      atual.qtd += 1;
+      desviosPorServico.set(ind.servico_slug, atual);
+    }
+    let piorServico = '';
+    let piorDesvio = -Infinity;
+    for (const [slug, v] of desviosPorServico.entries()) {
+      const media = v.soma / v.qtd;
+      if (media > piorDesvio) {
+        piorDesvio = media;
+        piorServico = slug;
+      }
+    }
+    const recomendacaoHoras =
+      piorServico && piorDesvio > 5
+        ? `${rotuloNecessidadeCliente(piorServico)} excede o prazo em +${Math.round(piorDesvio)}% na média — ajuste a estimativa nos próximos orçamentos.`
+        : 'Estimativas de horas estão aderentes à capacidade atual do laboratório.';
+
+    return { gargalo, destinoGargalo, recomendacaoHoras };
+  }, [contexto.indicadores, emExecucao, orcValidacao, semProposta]);
+
   return (
     <View>
-      {/* Painel Executivo BI */}
-      <View style={estilosComuns.card}>
-        <Text style={estilosComuns.badge}>BUSINESS INTELLIGENCE</Text>
-        <Text style={estilosComuns.tituloSecao}>Desempenho Executivo</Text>
-        <View style={styles.gradeBi}>
-          {exibeCustos && (
-            <View style={styles.cardBi}>
-              <Text style={styles.biRotulo}>Receita Aceita/Publ.</Text>
-              <Text style={[styles.biValor, { color: '#059669' }]}>
-                {formatarDinheiro(receitaAceitas)}
-              </Text>
-            </View>
-          )}
-          <View style={styles.cardBi}>
-            <Text style={styles.biRotulo}>Conversão Propostas</Text>
-            <Text style={styles.biValor}>{taxaConversao}%</Text>
-          </View>
-          <View style={styles.cardBi}>
-            <Text style={styles.biRotulo}>Taxa de Retrabalho</Text>
-            <Text style={[styles.biValor, { color: taxaRetrabalho > 20 ? '#DC2626' : CORES.azulEscuro }]}>
-              {taxaRetrabalho}%
+      {/* BLOCO 1: Síntese & Conhecimento Operacional */}
+      <View style={[estilosComuns.card, { borderLeftWidth: 4, borderLeftColor: CORES.azulPrincipal }]}>
+        <Text style={estilosComuns.badge}>1. CONHECIMENTO & DIAGNÓSTICO</Text>
+        <Text style={estilosComuns.tituloSecao}>O que os dados recomendam agora</Text>
+        <View style={{ gap: 8, marginTop: 8 }}>
+          <TouchableOpacity
+            style={styles.insightBox}
+            onPress={() => aoNavegar(conhecimentoVisao.destinoGargalo)}
+          >
+            <Text style={styles.insightTitulo}>🎯 Gargalo atual</Text>
+            <Text style={styles.insightTexto}>{conhecimentoVisao.gargalo}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.insightBox}
+            onPress={() => aoNavegar('conhecimento')}
+          >
+            <Text style={styles.insightTitulo}>⏱️ Calibração de prazo</Text>
+            <Text style={styles.insightTexto}>{conhecimentoVisao.recomendacaoHoras}</Text>
+          </TouchableOpacity>
+          <View style={styles.insightBox}>
+            <Text style={styles.insightTitulo}>🛡️ Qualidade operacional</Text>
+            <Text style={styles.insightTexto}>
+              {taxaRetrabalho > 15
+                ? `Retrabalho em ${taxaRetrabalho}% (acima do ideal). Priorize revisão de causas na aba Execuções.`
+                : `Taxa de retrabalho controlada em ${taxaRetrabalho}%, com ${assertividadePct}% de assertividade nas estimativas.`}
             </Text>
           </View>
         </View>
       </View>
 
-      {/* Ranking BI de Barras Horizontais: Demanda por Serviço */}
+      {/* BLOCO 2: Funil Comercial (Entrada -> Pipeline -> Conversão) */}
       {topServicos.length > 0 && (
         <View style={estilosComuns.card}>
+          <Text style={estilosComuns.badge}>2. ENTRADA & FUNIL COMERCIAL</Text>
           <Text style={estilosComuns.tituloSecao}>Demanda por Serviço (Top 5)</Text>
           <View style={{ marginTop: 10, gap: 10 }}>
             {topServicos.map(([nome, qtd], idx) => {
@@ -266,13 +349,93 @@ export function GraficosVisaoMobile({
         </View>
       )}
 
-      {/* Gráfico de Barras Verticais Agrupadas: Planejado vs Realizado (Horas) */}
+      <GraficoPizza
+        titulo="Pipeline de Pré-propostas"
+        centroValor={String(contexto.orcamentos.length)}
+        centroRotulo="propostas"
+        fatias={[
+          { rotulo: 'Rascunho/Devolv.', valor: orcRascunho, cor: '#64748B', aoTocar: () => aoNavegar('orcamentos') },
+          { rotulo: 'Em validação', valor: orcValidacao, cor: '#F59E0B', aoTocar: () => aoNavegar('orcamentos') },
+          { rotulo: 'Aprov./Public.', valor: orcAprovada, cor: '#0284C7', aoTocar: () => aoNavegar('orcamentos') },
+          { rotulo: 'Aceitas', valor: orcAceita, cor: '#059669', aoTocar: () => aoNavegar('orcamentos') },
+          { rotulo: 'Recus./Rejeit.', valor: orcRecusada, cor: '#DC2626', aoTocar: () => aoNavegar('orcamentos') },
+        ]}
+      />
+
+      <View style={estilosComuns.card}>
+        <Text style={estilosComuns.tituloSecao}>Desempenho Executivo</Text>
+        <View style={styles.gradeBi}>
+          {exibeCustos && (
+            <View style={styles.cardBi}>
+              <Text style={styles.biRotulo}>Receita Aceita/Publ.</Text>
+              <Text style={[styles.biValor, { color: '#059669' }]}>
+                {formatarDinheiro(receitaAceitas)}
+              </Text>
+            </View>
+          )}
+          <View style={styles.cardBi}>
+            <Text style={styles.biRotulo}>Conversão Propostas</Text>
+            <Text style={styles.biValor}>{taxaConversao}%</Text>
+          </View>
+          <View style={styles.cardBi}>
+            <Text style={styles.biRotulo}>Taxa de Retrabalho</Text>
+            <Text style={[styles.biValor, { color: taxaRetrabalho > 20 ? '#DC2626' : CORES.azulEscuro }]}>
+              {taxaRetrabalho}%
+            </Text>
+          </View>
+        </View>
+      </View>
+
+      {/* BLOCO 3: Eficiência Operacional (Ciclo de Valor + Horas Planejado vs Realizado com Dropdown) */}
+      <GraficoPizza
+        titulo="3. Ciclo de Valor do Laboratório"
+        centroValor={`${pctConcluido}%`}
+        centroRotulo="concluído"
+        fatias={[
+          { rotulo: 'A orçar', valor: semProposta, cor: '#F59E0B', aoTocar: () => aoNavegar('solicitacoes', 'sem_proposta') },
+          { rotulo: 'Em execução', valor: emExecucao, cor: '#0284C7', aoTocar: () => aoNavegar('execucao') },
+          { rotulo: 'Validar lição', valor: licoesPendentes, cor: '#7C3AED', aoTocar: () => aoNavegar('conhecimento') },
+          { rotulo: 'Concluído', valor: concluidas, cor: '#059669', aoTocar: () => aoNavegar('execucao') },
+        ]}
+      />
+
       {comparativoHoras.length > 0 && (
         <View style={estilosComuns.card}>
           <View style={estilosComuns.linhaEntre}>
-            <Text style={estilosComuns.tituloSecao}>Horas: Planejado × Realizado</Text>
+            <Text style={[estilosComuns.tituloSecao, { flex: 1 }]}>Horas: Planejado × Realizado</Text>
+            <TouchableOpacity
+              style={styles.dropdownBtn}
+              onPress={() => setDropdownHorasAberto((a) => !a)}
+            >
+              <Text style={styles.dropdownBtnTexto}>
+                {OPCOES_FILTRO_HORAS.find((o) => o.id === filtroHoras)?.rotulo} ▾
+              </Text>
+            </TouchableOpacity>
           </View>
-          <View style={{ flexDirection: 'row', gap: 12, marginTop: 4, marginBottom: 8 }}>
+
+          {dropdownHorasAberto && (
+            <View style={styles.dropdownMenu}>
+              {OPCOES_FILTRO_HORAS.map((op) => {
+                const ativo = filtroHoras === op.id;
+                return (
+                  <TouchableOpacity
+                    key={op.id}
+                    style={[styles.dropdownItem, ativo && styles.dropdownItemAtivo]}
+                    onPress={() => {
+                      setFiltroHoras(op.id);
+                      setDropdownHorasAberto(false);
+                    }}
+                  >
+                    <Text style={[styles.dropdownItemTexto, ativo && { color: CORES.azulPrincipal, fontWeight: '800' }]}>
+                      {ativo ? '✓ ' : ''}{op.rotulo}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          )}
+
+          <View style={{ flexDirection: 'row', gap: 12, marginTop: 6, marginBottom: 8 }}>
             <Text style={styles.legendaMini}>🟦 Estimado</Text>
             <Text style={styles.legendaMini}>🟩 No prazo</Text>
             <Text style={styles.legendaMini}>🟥 Acima</Text>
@@ -302,33 +465,10 @@ export function GraficosVisaoMobile({
           </View>
         </View>
       )}
-      <GraficoPizza
-        titulo="Ciclo de Valor do Laboratório"
-        centroValor={`${pctConcluido}%`}
-        centroRotulo="concluído"
-        fatias={[
-          { rotulo: 'A orçar', valor: semProposta, cor: '#F59E0B', aoTocar: () => aoNavegar('solicitacoes', 'sem_proposta') },
-          { rotulo: 'Em execução', valor: emExecucao, cor: '#0284C7', aoTocar: () => aoNavegar('execucao') },
-          { rotulo: 'Validar lição', valor: licoesPendentes, cor: '#7C3AED', aoTocar: () => aoNavegar('conhecimento') },
-          { rotulo: 'Concluído', valor: concluidas, cor: '#059669', aoTocar: () => aoNavegar('execucao') },
-        ]}
-      />
 
-      <GraficoPizza
-        titulo="Pipeline de Pré-propostas"
-        centroValor={String(contexto.orcamentos.length)}
-        centroRotulo="propostas"
-        fatias={[
-          { rotulo: 'Rascunho/Devolv.', valor: orcRascunho, cor: '#64748B', aoTocar: () => aoNavegar('orcamentos') },
-          { rotulo: 'Em validação', valor: orcValidacao, cor: '#F59E0B', aoTocar: () => aoNavegar('orcamentos') },
-          { rotulo: 'Aprov./Public.', valor: orcAprovada, cor: '#0284C7', aoTocar: () => aoNavegar('orcamentos') },
-          { rotulo: 'Aceitas', valor: orcAceita, cor: '#059669', aoTocar: () => aoNavegar('orcamentos') },
-          { rotulo: 'Recus./Rejeit.', valor: orcRecusada, cor: '#DC2626', aoTocar: () => aoNavegar('orcamentos') },
-        ]}
-      />
-
-      {/* Medidor de Assertividade + Barras Operacionais */}
+      {/* BLOCO 4: Maturidade & Aprendizado */}
       <View style={estilosComuns.card}>
+        <Text style={estilosComuns.badge}>4. MATURIDADE & APRENDIZADO</Text>
         <Text style={estilosComuns.tituloSecao}>Assertividade & Volume</Text>
         <View style={styles.assertividadeBox}>
           <View style={estilosComuns.linhaEntre}>
@@ -462,4 +602,38 @@ const styles = StyleSheet.create({
     height: 24,
   },
   legendaMini: { fontSize: 10.5, fontWeight: '700', color: CORES.textoSecundario },
+  insightBox: {
+    backgroundColor: CORES.fundoClaro,
+    borderRadius: 8,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: CORES.borda,
+  },
+  insightTitulo: { fontSize: 12, fontWeight: '800', color: CORES.azulEscuro },
+  insightTexto: { fontSize: 12, color: CORES.texto, marginTop: 2, lineHeight: 17 },
+  dropdownBtn: {
+    backgroundColor: CORES.fundoClaro,
+    borderWidth: 1,
+    borderColor: CORES.borda,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  dropdownBtnTexto: { fontSize: 11, fontWeight: '700', color: CORES.azulEscuro },
+  dropdownMenu: {
+    backgroundColor: CORES.branco,
+    borderWidth: 1,
+    borderColor: CORES.borda,
+    borderRadius: 8,
+    marginTop: 6,
+    overflow: 'hidden',
+  },
+  dropdownItem: {
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: CORES.borda,
+  },
+  dropdownItemAtivo: { backgroundColor: '#eff6ff' },
+  dropdownItemTexto: { fontSize: 12, color: CORES.texto },
 });

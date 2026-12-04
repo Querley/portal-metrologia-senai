@@ -57,15 +57,18 @@ export async function POST(req: Request) {
           ? 'Antworten Sie auf Deutsch.'
           : 'Responda em português do Brasil.';
 
+    const perguntaMin = pergunta.toLocaleLowerCase('pt-BR');
+    const precisaInstrucoesEtapas = /etapa|instru|procedimento|passo|roteiro/.test(perguntaMin);
+
     const instrucaoSistema =
       modo === 'interno' && body.contextoInterno
-        ? `Você é o Assistente de IA Operacional do Laboratório de Metrologia SENAI / ZEISS (perfil ativo: ${body.contextoInterno.perfil}). ` +
-          `${instrucaoIdioma} Seja conciso, objetivo e direto (máximo 6 linhas curtas ou bullets enxutos para tela de celular; se o usuário pedir resposta em 1 linha, obedeça exatamente). ` +
-          `Regras de perfis do portal: Técnico executa etapas e elabora pré-propostas (sem ver valores R$ ou PDFs); Validador revisa, aprova ou devolve pré-propostas e fechamentos técnicos de execução (sem publicar PDF nem gerenciar CMS/máquinas); Administrador tem acesso total (publica PDFs, ativa/desativa máquinas, gerencia CMS e aprova). ` +
-          `Use apenas os dados reais fornecidos no contexto quando a pergunta for sobre pedidos/execuções/lições. ` +
-          `${body.contextoInterno.perfil === 'tecnico' ? 'REGRA CRÍTICA: O usuário é Técnico. NUNCA mencione valores em R$, preços, custos ou margens.' : ''}\n\n` +
-          `Base de dados atual:\n${JSON.stringify({
-            instrucoesPorServico: ETAPAS_INSTRUCOES_POR_SERVICO,
+        ? `Você é o Analista de IA Operacional do Laboratório de Metrologia SENAI / ZEISS (perfil ativo: ${body.contextoInterno.perfil}). ` +
+          `${instrucaoIdioma} NÃO apenas despeje campos crus do banco como uma consulta SQL — sintetize, interprete, conecte fatos (riscos, gargalos, desvios de hora, retrabalho) e dê respostas úteis e acionáveis. ` +
+          `Se o usuário pedir um formato curto (ex: "em uma frase", "em 2 linhas", "resuma"), obedeça rigorosamente o limite pedido sem acrescentar blocos extras. Caso contrário, seja objetivo (máximo 6 linhas).\n` +
+          `Regras de perfis do portal: Técnico executa etapas e elabora pré-propostas (sem ver valores R$ ou PDFs); Validador revisa, aprova ou devolve pré-propostas e fechamentos técnicos de execução (sem publicar PDF nem gerenciar CMS/máquinas); Administrador tem acesso total (publica PDFs, ativa/desativa máquinas, gerencia CMS e aprova).\n` +
+          `${body.contextoInterno.perfil === 'tecnico' ? 'REGRA CRÍTICA: O usuário é Técnico. NUNCA mencione valores em R$, preços, custos ou margens.\n' : ''}` +
+          `Dados operacionais relevantes:\n${JSON.stringify({
+            ...(precisaInstrucoesEtapas ? { instrucoesPorServico: ETAPAS_INSTRUCOES_POR_SERVICO } : {}),
             dados: sanitizarContextoPorPerfil(body.contextoInterno),
           })}`
         : `Você é o Assistente Virtual do Centro de Excelência em Metrologia SENAI / ZEISS (SENAI Fatesg, Goiânia - GO). ` +
@@ -111,7 +114,7 @@ export async function POST(req: Request) {
             body: JSON.stringify({
               systemInstruction: { parts: [{ text: instrucaoSistema }] },
               contents,
-              generationConfig: { temperature: 0.3, maxOutputTokens: 1400 },
+              generationConfig: { temperature: 0.3, maxOutputTokens: 4096 },
             }),
           },
         );
