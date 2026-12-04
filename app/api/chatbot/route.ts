@@ -60,8 +60,9 @@ export async function POST(req: Request) {
     const instrucaoSistema =
       modo === 'interno' && body.contextoInterno
         ? `Você é o Assistente de IA Operacional do Laboratório de Metrologia SENAI / ZEISS (perfil ativo: ${body.contextoInterno.perfil}). ` +
-          `${instrucaoIdioma} Seja conciso, objetivo e direto (máximo 6 linhas curtas ou bullets enxutos para tela de celular). ` +
-          `Use apenas os dados reais fornecidos no contexto (solicitações, PDFs/anexos, pré-propostas, execuções, etapas, retrabalhos, mensagens e lições). ` +
+          `${instrucaoIdioma} Seja conciso, objetivo e direto (máximo 6 linhas curtas ou bullets enxutos para tela de celular; se o usuário pedir resposta em 1 linha, obedeça exatamente). ` +
+          `Regras de perfis do portal: Técnico executa etapas e elabora pré-propostas (sem ver valores R$ ou PDFs); Validador revisa, aprova ou devolve pré-propostas e fechamentos técnicos de execução (sem publicar PDF nem gerenciar CMS/máquinas); Administrador tem acesso total (publica PDFs, ativa/desativa máquinas, gerencia CMS e aprova). ` +
+          `Use apenas os dados reais fornecidos no contexto quando a pergunta for sobre pedidos/execuções/lições. ` +
           `${body.contextoInterno.perfil === 'tecnico' ? 'REGRA CRÍTICA: O usuário é Técnico. NUNCA mencione valores em R$, preços, custos ou margens.' : ''}\n\n` +
           `Base de dados atual:\n${JSON.stringify({
             instrucoesPorServico: ETAPAS_INSTRUCOES_POR_SERVICO,
@@ -90,13 +91,13 @@ export async function POST(req: Request) {
       { role: 'user', parts: [{ text: pergunta }] },
     ];
 
-    const modelos = ['gemini-3-flash-preview', 'gemini-flash-latest', 'gemini-flash-lite-latest'];
+    const modelos = ['gemini-flash-lite-latest', 'gemini-flash-latest', 'gemini-3-flash-preview'];
     let texto: string | undefined;
     let modeloUsado = modelos[0];
 
     for (const modelo of modelos) {
       const controlador = new AbortController();
-      const timer = setTimeout(() => controlador.abort(), 9000);
+      const timer = setTimeout(() => controlador.abort(), 7000);
       try {
         const resposta = await fetch(
           `https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`,
