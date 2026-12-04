@@ -193,10 +193,6 @@ npx expo prebuild --platform android
 cd android && ./gradlew assembleRelease
 ```
 
-## Integração MCP & Google Calendar
-
-O portal expõe um servidor **Model Context Protocol (MCP)** em `/api/mcp` (`GET` para descoberta de ferramentas e `POST` JSON-RPC 2.0) com suporte a `listar_agenda_laboratorio`, `verificar_disponibilidade_equipamento` e `gerar_link_google_calendar` (incluindo exportação `.ics` e agendamento direto na aba **Execuções** do app).
-
 ## Arquitetura e segurança
 
 A interface nunca é a única barreira de permissão. Transições sensíveis acontecem no servidor, as políticas RLS restringem leitura e escrita e ações administrativas geram auditoria. Anexos e PDFs ficam em buckets privados e são liberados por vínculo e perfil.

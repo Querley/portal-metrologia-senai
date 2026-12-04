@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Linking, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { gerarUrlGoogleCalendar } from '@lib/agenda-mcp';
+import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { correspondeBusca, formatosDataParaBusca } from '@lib/busca-e-filtros';
 import { MOTIVOS_RETRABALHO } from '@lib/campos-padronizados';
 import { ETAPAS_INSTRUCOES_POR_SERVICO, type ContextoOperacionalLaboratorio } from '@lib/chatbot-metrologia';
@@ -301,30 +300,14 @@ export function ExecucoesTab({
               {nomesMaquinas} • Resp: {exec.responsavel_nome}
             </Text>
 
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginVertical: 6 }}>
-              <TouchableOpacity
-                onPress={() => setExpandidos((a) => ({ ...a, [exec.execucao_id]: !a[exec.execucao_id] }))}
-              >
-                <Text style={styles.linkExpandir}>
-                  {detalhesAbertos ? '▾ Ocultar responsável / instruções' : '▸ Responsável e instruções'}
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={() => {
-                  const dataBase = (exec.criado_em ?? new Date().toISOString()).slice(0, 10);
-                  const horas = exec.equipamentos.reduce((s, e) => s + (Number(e.horas_planejadas) || 0), 0) || 2;
-                  const url = gerarUrlGoogleCalendar({
-                    titulo: `[#${exec.solicitacao_codigo}] ${exec.empresa_nome} — ${nomesMaquinas}`,
-                    descricao: `Serviço: ${exec.descricao}\nResponsável: ${exec.responsavel_nome}\nStatus: ${exec.estado} (${percentual}%)`,
-                    dataIso: dataBase,
-                    horasEstimadas: horas,
-                  });
-                  void Linking.openURL(url);
-                }}
-              >
-                <Text style={styles.linkExpandir}>📅 Agendar no Google Calendar</Text>
-              </TouchableOpacity>
-            </View>
+            <TouchableOpacity
+              style={{ marginVertical: 6 }}
+              onPress={() => setExpandidos((a) => ({ ...a, [exec.execucao_id]: !a[exec.execucao_id] }))}
+            >
+              <Text style={styles.linkExpandir}>
+                {detalhesAbertos ? '▾ Ocultar responsável / instruções' : '▸ Responsável e instruções'}
+              </Text>
+            </TouchableOpacity>
 
             {detalhesAbertos && (
               <View style={{ marginBottom: 8 }}>
