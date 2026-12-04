@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { formatarDinheiro } from '@lib/calculos';
 import { correspondeBusca, formatosDataParaBusca } from '@lib/busca-e-filtros';
@@ -89,10 +89,12 @@ export function OrcamentosTab({
   const [destinatario, setDestinatario] = useState(solicitacaoSelecionada?.nome ?? '');
   const [prazoPagto, setPrazoPagto] = useState(String(solicitacaoSelecionada?.prazo_pagamento_dias ?? 30));
   const [entregaEstimada, setEntregaEstimada] = useState(dataFuturaPadrao(7));
+  const [entregaEditadaManualmente, setEntregaEditadaManualmente] = useState(false);
   const [descricao, setDescricao] = useState(
     solicitacaoSelecionada?.descricao ?? 'Inspeção dimensional e emissão de laudo técnico.',
   );
   const [justificativa, setJustificativa] = useState('');
+  const [erroForm, setErroForm] = useState('');
   const [salvando, setSalvando] = useState(false);
 
   const [busca, setBusca] = useState('');
@@ -130,27 +132,60 @@ export function OrcamentosTab({
     return c ? String(c.custo_hora) : '230';
   }, [custosVigentes, equipamentoEfetivoId]);
 
+  useEffect(() => {
+    if (!solicitacaoSelecionada) return;
+    setFormAberto(true);
+    setQuantidade(String(Math.max(1, Number(solicitacaoSelecionada.quantidade) || 1)));
+    setDestinatario(solicitacaoSelecionada.nome ?? '');
+    setPrazoPagto(String(Math.max(1, Number(solicitacaoSelecionada.prazo_pagamento_dias) || 30)));
+    setDescricao(solicitacaoSelecionada.descricao ?? 'Inspeção dimensional e emissão de laudo técnico.');
+    setEntregaEditadaManualmente(false);
+    setErroForm('');
+  }, [solicitacaoSelecionada]);
+
+  const qtdNum = Math.max(1, Math.round(Number(quantidade) || 1));
+  const horasPorPecaNum = Math.max(0, Number(horas.replace(',', '.')) || 0);
+  const horasTotais = Number((horasPorPecaNum * qtdNum).toFixed(2));
+  const diasEstimadosLote = Math.max(3, Math.ceil(horasTotais / 6) + 1);
+
+  useEffect(() => {
+    if (!entregaEditadaManualmente && horasTotais > 0) {
+      setEntregaEstimada(dataFuturaPadrao(diasEstimadosLote));
+    }
+  }, [diasEstimadosLote, entregaEditadaManualmente, horasTotais]);
+
   const previa = useMemo(() => {
     return calcularPreviaOrcamento(
       {
         descricao: descricao || 'Serviço metrológico',
-        quantidade: quantidade || '1',
-        horas: horas || '8',
+        quantidade: String(qtdNum),
+        horas: String(horasTotais),
         custosExtras: custosExtras || '0',
         percentualLucro: margem || '18',
       },
       custoHoraVigente,
     );
-  }, [custoHoraVigente, custosExtras, descricao, horas, margem, quantidade]);
+  }, [custoHoraVigente, custosExtras, descricao, horasTotais, margem, qtdNum]);
 
   const faixaQ1Q3 = useMemo(() => {
-    const q = quartis([4, 5, 6, 6, 7, 8, 9, 10, 12]);
+    const srvSelecionado = servicosDb.find((s) => s.id === servicoEfetivoId);
+    const indicadoresFiltrados = srvSelecionado
+      ? contexto.indicadores.filter((i) => i.servico_slug === srvSelecionado.slug)
+      : [];
+    const base = indicadoresFiltrados.length >= 3 ? indicadoresFiltrados : contexto.indicadores;
+    const valores = base
+      .map((i) => Number(i.horas_realizadas ?? i.horas_estimadas ?? 0))
+      .filter((v) => Number.isFinite(v) && v > 0);
+    const q = quartis(valores.length >= 3 ? valores : [4, 5, 6, 6, 7, 8, 9, 10, 12]);
     return {
-      q1: q ? q.q1.toNumber() : 6,
-      mediana: q ? q.mediana.toNumber() : 7,
-      q3: q ? q.q3.toNumber() : 9,
+      q1: q ? Number(q.q1.toFixed(1)) : 6,
+      mediana: q ? Number(q.mediana.toFixed(1)) : 7,
+      q3: q ? Number(q.q3.toFixed(1)) : 9,
     };
-  }, []);
+  }, [contexto.indicadores, servicoEfetivoId, servicosDb]);
+
+  const foraDaFaixaQ1Q3 =
+    horasPorPecaNum > 0 && (horasPorPecaNum < faixaQ1Q3.q1 || horasPorPecaNum > faixaQ1Q3.q3);
 
   const solicitacoesElegiveis = useMemo(
     () => contexto.solicitacoes.filter((s) => s.solicitacao_id && !s.tem_pre_proposta),
@@ -317,7 +352,7 @@ export function OrcamentosTab({
 
             <View style={estilosComuns.linha}>
               <View style={{ flex: 1 }}>
-                <Text style={estilosComuns.rotuloCampo}>Horas</Text>
+                <Text style={estilosComuns.rotuloCampo}>Horas / peça</Text>
                 <TextInput
                   style={estilosComuns.input}
                   keyboardType="numeric"
@@ -326,7 +361,7 @@ export function OrcamentosTab({
                 />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={estilosComuns.rotuloCampo}>Quantidade</Text>
+                <Text style={estilosComuns.rotuloCampo}>Quantidade (pçs)</Text>
                 <TextInput
                   style={estilosComuns.input}
                   keyboardType="numeric"
@@ -334,6 +369,12 @@ export function OrcamentosTab({
                   onChangeText={setQuantidade}
                 />
               </View>
+            </View>
+
+            <View style={styles.resumoLoteBox}>
+              <Text style={styles.resumoLoteTexto}>
+                ⏱️ Total do lote: <Text style={{ fontWeight: '800' }}>{horasTotais}h</Text> ({qtdNum} × {horasPorPecaNum}h/peça) · Prazo sugerido: {diasEstimadosLote} dia(s)
+              </Text>
             </View>
 
             {exibeCustos ? (
@@ -392,7 +433,10 @@ export function OrcamentosTab({
             <TextInput
               style={estilosComuns.input}
               value={entregaEstimada}
-              onChangeText={setEntregaEstimada}
+              onChangeText={(txt) => {
+                setEntregaEditadaManualmente(true);
+                setEntregaEstimada(txt);
+              }}
               placeholder="2026-12-05"
             />
 
@@ -404,18 +448,29 @@ export function OrcamentosTab({
               onChangeText={setDescricao}
             />
 
-            <Text style={[estilosComuns.rotuloCampo, { marginTop: 8 }]}>Justificativa (se fora Q1–Q3)</Text>
+            <Text style={[estilosComuns.rotuloCampo, { marginTop: 8 }]}>
+              Justificativa {foraDaFaixaQ1Q3 ? '(obrigatória — fora de Q1–Q3)' : '(se fora Q1–Q3)'}
+            </Text>
             <TextInput
-              style={estilosComuns.input}
+              style={[
+                estilosComuns.input,
+                foraDaFaixaQ1Q3 && justificativa.trim().length < 5 && { borderColor: CORES.amareloAlerta },
+              ]}
               value={justificativa}
               onChangeText={setJustificativa}
-              placeholder={`Faixa Q1–Q3: ${faixaQ1Q3.q1}h–${faixaQ1Q3.q3}h (Mediana ${faixaQ1Q3.mediana}h)`}
+              placeholder={`Faixa Q1–Q3: ${faixaQ1Q3.q1}h–${faixaQ1Q3.q3}h/pç (Lote: ${(faixaQ1Q3.q1 * qtdNum).toFixed(1)}h–${(faixaQ1Q3.q3 * qtdNum).toFixed(1)}h)`}
             />
+
+            {erroForm ? (
+              <Text style={{ fontSize: 12, color: CORES.vermelho, fontWeight: '700', marginTop: 6 }}>
+                {erroForm}
+              </Text>
+            ) : null}
 
             {exibeCustos && (
               <View style={styles.caixaResultado}>
                 <Text style={styles.precoFinal}>
-                  Prévia Final: {formatarDinheiro(previa?.precoFinal ?? 0)}
+                  Prévia Final ({horasTotais}h): {formatarDinheiro(previa?.precoFinal ?? 0)}
                 </Text>
               </View>
             )}
@@ -425,6 +480,19 @@ export function OrcamentosTab({
               disabled={salvando || (!versaoEmEdicao && !solicitacaoSelecionada?.solicitacao_id)}
               onPress={async () => {
                 if (!versaoEmEdicao && !solicitacaoSelecionada?.solicitacao_id) return;
+                if (qtdNum < 1 || horasPorPecaNum <= 0) {
+                  setErroForm('Informe quantidade (>= 1) e horas por peça (> 0).');
+                  return;
+                }
+                if (Number(custosExtras) < 0 || Number(margem) <= -100) {
+                  setErroForm('Extras não pode ser negativo e margem deve ser > -100%.');
+                  return;
+                }
+                if (foraDaFaixaQ1Q3 && justificativa.trim().length < 5) {
+                  setErroForm(`Horas/peça fora da faixa Q1–Q3 (${faixaQ1Q3.q1}h–${faixaQ1Q3.q3}h). Preencha a justificativa.`);
+                  return;
+                }
+                setErroForm('');
                 setSalvando(true);
                 try {
                   const ok = await aoSalvarPreProposta({
@@ -433,12 +501,12 @@ export function OrcamentosTab({
                     servicoId: servicoEfetivoId,
                     equipamentoId: equipamentoEfetivoId,
                     descricao,
-                    quantidade,
-                    horas,
+                    quantidade: String(qtdNum),
+                    horas: String(horasTotais),
                     custosExtras,
                     percentualLucro: margem,
                     destinatario,
-                    prazoPagamentoDias: Number(prazoPagto) || 30,
+                    prazoPagamentoDias: Math.max(1, Number(prazoPagto) || 30),
                     entregaEstimada,
                     justificativa,
                   });
@@ -814,4 +882,14 @@ const styles = StyleSheet.create({
   },
   badgeExecucaoTexto: { fontSize: 12, fontWeight: '800', color: '#065F46' },
   textoVazio: { fontSize: 12.5, color: CORES.textoSuave, fontStyle: 'italic' },
+  resumoLoteBox: {
+    marginTop: 6,
+    backgroundColor: '#F0F9FF',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderWidth: 1,
+    borderColor: '#BAE6FD',
+  },
+  resumoLoteTexto: { fontSize: 12, color: CORES.azulEscuro },
 });
