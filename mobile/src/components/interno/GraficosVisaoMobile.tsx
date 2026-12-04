@@ -576,6 +576,7 @@ export function GraficosVisaoMobile({
             </View>
           ))}
         </View>
+        </View>
         )}
       </View>
     </View>
