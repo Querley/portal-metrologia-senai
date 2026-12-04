@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { correspondeBusca } from '@lib/busca-e-filtros';
 import { idiomasPublicos, rotulosIdiomaPublico, type IdiomaPublico } from '@lib/idioma-publico';
 import { CORES, estilosComuns } from '../../theme';
 import { resolverUrlMidia } from '../../utils/midiaUrl';
@@ -59,17 +58,6 @@ const ROTULOS_SECAO: Record<string, string> = {
   'inicio.chamada': 'Chamada Final (CTA)',
 };
 
-function rotuloEstadoRevisao(estado: string): string {
-  return (
-    {
-      rascunho: 'Rascunho',
-      em_validacao: 'Aguardando Administrador',
-      aprovada: 'Aprovada',
-      devolvida: 'Devolvida',
-    }[estado] ?? estado
-  );
-}
-
 function urlMidiaSegura(url?: string): string | undefined {
   const limpa = (url ?? '').trim();
   if (!limpa) return undefined;
@@ -81,23 +69,17 @@ function urlMidiaSegura(url?: string): string | undefined {
 
 export function CmsTab({
   conteudos,
-  aoSalvarRascunho,
-  aoExecutarAcao,
+  aoPublicarDireto,
   aoEnviarMidia,
 }: {
   conteudos: ConteudoCms[];
-  aoSalvarRascunho: (payload: {
+  aoPublicarDireto: (payload: {
     chave: string;
     tipo: string;
     idioma: IdiomaPublico;
     titulo: string;
     corpo: CorpoCms;
-  }) => Promise<string | boolean>;
-  aoExecutarAcao: (
-    versaoId: string,
-    acao: 'enviar' | 'aprovar' | 'devolver' | 'publicar',
-    justificativa?: string,
-  ) => Promise<void>;
+  }) => Promise<boolean>;
   aoEnviarMidia?: (
     chave: string,
     idioma: IdiomaPublico,
@@ -106,7 +88,6 @@ export function CmsTab({
 }) {
   const [idioma, setIdioma] = useState<IdiomaPublico>('pt-BR');
   const [selecionadoId, setSelecionadoId] = useState('');
-  const [versaoAtivaId, setVersaoAtivaId] = useState('');
   const [chave, setChave] = useState('');
   const [tipo, setTipo] = useState('secao');
   const [titulo, setTitulo] = useState('');
@@ -114,13 +95,10 @@ export function CmsTab({
   const [midiaUrl, setMidiaUrl] = useState('');
   const [midiaTipo, setMidiaTipo] = useState<'imagem' | 'video'>('imagem');
   const [midiaAlt, setMidiaAlt] = useState('');
-  const [justificativa, setJustificativa] = useState('');
   const [enviandoMidia, setEnviandoMidia] = useState(false);
-  const [busca, setBusca] = useState('');
-  const [filtro, setFiltro] = useState<'todos' | 'publicado' | 'pendentes' | 'incompletos'>('todos');
+  const [publicando, setPublicando] = useState(false);
 
   const selecionado = conteudos.find((c) => c.id === selecionadoId);
-  const versaoAtiva = selecionado?.versoes.find((v) => v.id === versaoAtivaId);
 
   const secoesInicio = useMemo(() => {
     const ordenadas = ORDEM_SECOES_INICIO.map((ch) => conteudos.find((c) => c.chave === ch)).filter(
@@ -129,32 +107,15 @@ export function CmsTab({
     return ordenadas.length > 0 ? ordenadas : conteudos.slice(0, 6);
   }, [conteudos]);
 
-  const publicadas = conteudos.filter((c) => c.estado === 'publicado').length;
-  const completas = conteudos.filter((c) => idiomasPublicos.every((cod) => Boolean(c.publicacoes?.[cod]))).length;
-  const pendentes = conteudos.flatMap((c) => c.versoes ?? []).filter((v) => v.estado_revisao === 'em_validacao').length;
-
-  const visiveis = useMemo(() => {
-    return conteudos.filter((item) => {
-      const temPendente = (item.versoes ?? []).some((v) => v.estado_revisao === 'em_validacao');
-      if (filtro === 'publicado' && item.estado !== 'publicado') return false;
-      if (filtro === 'pendentes' && !temPendente) return false;
-      if (filtro === 'incompletos' && idiomasPublicos.every((cod) => Boolean(item.publicacoes?.[cod]))) {
-        return false;
-      }
-      const titulosPub = Object.values(item.publicacoes ?? {})
-        .map((p) => p?.titulo ?? '')
-        .join(' ');
-      return correspondeBusca(busca, item.chave, item.tipo, item.estado, titulosPub);
-    });
-  }, [busca, conteudos, filtro]);
+  const publicadasNoIdioma = secoesInicio.filter((c) => Boolean(c.publicacoes?.[idioma])).length;
+  const completas = secoesInicio.filter((c) => idiomasPublicos.every((cod) => Boolean(c.publicacoes?.[cod]))).length;
 
   function carregarCampos(item: ConteudoCms, cod: IdiomaPublico) {
     const v =
-      (item.versoes ?? []).find((reg) => reg.idioma === cod) ??
-      item.publicacoes?.[cod];
+      item.publicacoes?.[cod] ??
+      (item.versoes ?? []).find((reg) => reg.idioma === cod);
     const corpo = v?.corpo ?? {};
     setSelecionadoId(item.id);
-    setVersaoAtivaId(v && 'id' in v ? v.id : '');
     setIdioma(cod);
     setChave(item.chave);
     setTipo(item.tipo);
@@ -163,7 +124,6 @@ export function CmsTab({
     setMidiaUrl(corpo.midia_url ?? '');
     setMidiaTipo(corpo.midia_tipo ?? 'imagem');
     setMidiaAlt(corpo.midia_alt ?? '');
-    setJustificativa('');
   }
 
   function trocarIdioma(cod: IdiomaPublico) {
@@ -187,64 +147,58 @@ export function CmsTab({
     }
   }
 
-  async function salvarRascunho() {
-    if (!chave.trim() || titulo.trim().length < 3 || texto.trim().length < 5) return;
+  async function publicarAgora() {
+    if (!chave.trim() || titulo.trim().length < 3 || texto.trim().length < 5 || publicando) return;
     const corpo: CorpoCms = { texto: texto.trim() };
     if (midiaUrl.trim()) {
       corpo.midia_url = midiaUrl.trim();
       corpo.midia_tipo = midiaTipo;
       corpo.midia_alt = midiaAlt.trim() || titulo.trim();
     }
-    const existente = selecionado?.versoes.find((v) => v.idioma === idioma)?.corpo;
+    const existente = selecionado?.publicacoes?.[idioma]?.corpo ?? selecionado?.versoes?.[0]?.corpo;
     if (existente?.midias) corpo.midias = existente.midias;
     if (existente?.itens) corpo.itens = existente.itens;
     if (existente?.setores) corpo.setores = existente.setores;
 
-    const resultado = await aoSalvarRascunho({
-      chave: chave.trim(),
-      tipo: tipo.trim() || 'secao',
-      idioma,
-      titulo: titulo.trim(),
-      corpo,
-    });
-    if (typeof resultado === 'string' && resultado) {
-      setVersaoAtivaId(resultado);
+    setPublicando(true);
+    try {
+      await aoPublicarDireto({
+        chave: chave.trim(),
+        tipo: tipo.trim() || 'secao',
+        idioma,
+        titulo: titulo.trim(),
+        corpo,
+      });
+    } finally {
+      setPublicando(false);
     }
   }
 
   return (
     <View>
-      {/* KPIs clicáveis */}
+      {/* KPIs diretos de publicação */}
       <View style={styles.gradeKpis}>
         {[
-          { id: 'todos' as const, rotulo: 'Conteúdos', valor: conteudos.length },
-          { id: 'publicado' as const, rotulo: 'Publicados', valor: publicadas },
-          { id: 'pendentes' as const, rotulo: 'Aguardando decisão', valor: pendentes },
-          { id: 'incompletos' as const, rotulo: '3 idiomas prontos', valor: completas },
+          { rotulo: 'Seções da Home', valor: secoesInicio.length },
+          { rotulo: `Publicadas (${idioma})`, valor: publicadasNoIdioma },
+          { rotulo: '3 idiomas 100%', valor: completas },
+          { rotulo: 'Modo de edição', valor: selecionado ? 'Editando' : 'Pronto' },
         ].map((k) => (
-          <TouchableOpacity
-            key={k.id}
-            style={[
-              styles.cardKpi,
-              filtro === k.id && { borderColor: CORES.azulPrincipal, borderWidth: 2 },
-            ]}
-            onPress={() => setFiltro((atual) => (atual === k.id ? 'todos' : k.id))}
-          >
+          <View key={k.rotulo} style={styles.cardKpi}>
             <Text style={styles.kpiValor}>{k.valor}</Text>
             <Text style={styles.kpiRotulo}>{k.rotulo}</Text>
-          </TouchableOpacity>
+          </View>
         ))}
       </View>
 
-      {/* Prévia Clicável da Página Inicial (espelho visual da versão Web) */}
+      {/* Prévia Clicável da Página Inicial */}
       <View style={estilosComuns.card}>
-        <Text style={estilosComuns.badge}>ACESSO EXCLUSIVO DO ADMINISTRADOR</Text>
+        <Text style={estilosComuns.badge}>ADMINISTRADOR • PUBLICAÇÃO DIRETA</Text>
         <Text style={estilosComuns.tituloSecao}>Prévia clicável da página inicial</Text>
         <Text style={styles.subtitulo}>
-          Selecione o idioma e toque diretamente na seção que deseja editar. O card abaixo atualiza ao vivo enquanto você digita.
+          Selecione o idioma e toque em qualquer seção para editar e publicar diretamente no site.
         </Text>
 
-        {/* Seletor de idioma da prévia */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginVertical: 8 }}>
           {idiomasPublicos.map((cod) => (
             <TouchableOpacity
@@ -259,7 +213,6 @@ export function CmsTab({
           ))}
         </ScrollView>
 
-        {/* Moldura estilo navegador da Página Inicial */}
         <View style={styles.molduraSite}>
           <View style={styles.barraSite}>
             <Text style={styles.barraSiteTitulo}>Centro de Excelência em Metrologia</Text>
@@ -323,13 +276,13 @@ export function CmsTab({
         </View>
       </View>
 
-      {/* Editor Visual da Seção Selecionada */}
+      {/* Editor Direto da Seção Selecionada */}
       {selecionado && (
         <View style={estilosComuns.card}>
           <View style={estilosComuns.linhaEntre}>
             <View style={{ flex: 1 }}>
-              <Text style={estilosComuns.badge}>{chave} · {rotulosIdiomaPublico[idioma]}</Text>
-              <Text style={estilosComuns.tituloSecao}>Editor da seção</Text>
+              <Text style={estilosComuns.badge}>{ROTULOS_SECAO[chave] ?? chave} · {rotulosIdiomaPublico[idioma]}</Text>
+              <Text style={estilosComuns.tituloSecao}>Editar e publicar</Text>
             </View>
             <TouchableOpacity onPress={() => setSelecionadoId('')}>
               <Text style={styles.linkFechar}>✕ Fechar</Text>
@@ -381,145 +334,16 @@ export function CmsTab({
           </View>
 
           <TouchableOpacity
-            style={[estilosComuns.botaoPrimario, { marginTop: 12 }]}
-            onPress={() => void salvarRascunho()}
+            style={[estilosComuns.botaoPrimario, { marginTop: 14, backgroundColor: CORES.verde }]}
+            disabled={publicando || titulo.trim().length < 3 || texto.trim().length < 5}
+            onPress={() => void publicarAgora()}
           >
-            <Text style={estilosComuns.textoBotaoPrimario}>Salvar rascunho</Text>
+            <Text style={estilosComuns.textoBotaoPrimario}>
+              {publicando ? 'Publicando...' : '🚀 Publicar no site'}
+            </Text>
           </TouchableOpacity>
-
-          {versaoAtiva && (
-            <View style={styles.painelFluxo}>
-              <Text style={styles.fluxoTitulo}>
-                Versão ativa: v{versaoAtiva.numero} • {rotuloEstadoRevisao(versaoAtiva.estado_revisao)}
-                {versaoAtiva.publicada ? ' • Publicada' : ''}
-              </Text>
-              {versaoAtiva.decisao_justificativa && (
-                <Text style={styles.fluxoMotivo}>Motivo: {versaoAtiva.decisao_justificativa}</Text>
-              )}
-
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
-                {(versaoAtiva.estado_revisao === 'rascunho' || versaoAtiva.estado_revisao === 'devolvida') && (
-                  <TouchableOpacity
-                    style={estilosComuns.botaoSecundario}
-                    onPress={() => void aoExecutarAcao(versaoAtiva.id, 'enviar')}
-                  >
-                    <Text style={estilosComuns.textoBotaoSecundario}>Enviar p/ aprovação</Text>
-                  </TouchableOpacity>
-                )}
-                {versaoAtiva.estado_revisao === 'em_validacao' && (
-                  <>
-                    <TouchableOpacity
-                      style={estilosComuns.botaoPrimario}
-                      onPress={() => void aoExecutarAcao(versaoAtiva.id, 'aprovar')}
-                    >
-                      <Text style={estilosComuns.textoBotaoPrimario}>Aprovar</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={[estilosComuns.botaoSecundario, { borderColor: CORES.perigo }]}
-                      onPress={() => void aoExecutarAcao(versaoAtiva.id, 'devolver', justificativa)}
-                    >
-                      <Text style={[estilosComuns.textoBotaoSecundario, { color: CORES.perigo }]}>
-                        Devolver
-                      </Text>
-                    </TouchableOpacity>
-                  </>
-                )}
-                {versaoAtiva.estado_revisao === 'aprovada' && (
-                  <TouchableOpacity
-                    style={[estilosComuns.botaoPrimario, { backgroundColor: CORES.sucesso }]}
-                    onPress={() => void aoExecutarAcao(versaoAtiva.id, 'publicar')}
-                  >
-                    <Text style={estilosComuns.textoBotaoPrimario}>Publicar no site</Text>
-                  </TouchableOpacity>
-                )}
-              </View>
-
-              {versaoAtiva.estado_revisao === 'em_validacao' && (
-                <TextInput
-                  style={[estilosComuns.input, { marginTop: 8 }]}
-                  value={justificativa}
-                  onChangeText={setJustificativa}
-                  placeholder="Motivo caso devolva (mín. 5 caracteres)..."
-                />
-              )}
-            </View>
-          )}
-
-          {/* Histórico versionado */}
-          {(selecionado.versoes ?? []).length > 0 && (
-            <View style={{ marginTop: 12 }}>
-              <Text style={estilosComuns.rotuloCampo}>Histórico versionado:</Text>
-              {selecionado.versoes.slice(0, 6).map((v) => (
-                <TouchableOpacity
-                  key={v.id}
-                  style={styles.itemHistorico}
-                  onPress={() => {
-                    setVersaoAtivaId(v.id);
-                    setIdioma(v.idioma);
-                    setTitulo(v.titulo);
-                    setTexto(v.corpo?.texto ?? '');
-                    setMidiaUrl(v.corpo?.midia_url ?? '');
-                    setMidiaTipo(v.corpo?.midia_tipo ?? 'imagem');
-                    setMidiaAlt(v.corpo?.midia_alt ?? '');
-                  }}
-                >
-                  <Text style={styles.itemHistoricoTexto}>
-                    v{v.numero} · {rotulosIdiomaPublico[v.idioma]} · {rotuloEstadoRevisao(v.estado_revisao)}
-                    {v.publicada ? ' · publicada' : ''}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          )}
         </View>
       )}
-
-      {/* Inventário completo das seções */}
-      <View style={estilosComuns.card}>
-        <Text style={estilosComuns.tituloSecao}>Inventário das seções ({visiveis.length})</Text>
-        <TextInput
-          style={[estilosComuns.input, { marginTop: 8, marginBottom: 8 }]}
-          value={busca}
-          onChangeText={setBusca}
-          placeholder="Pesquisar chave, título ou seção..."
-        />
-        {visiveis.map((item) => {
-          const pub = item.publicacoes?.[idioma] ?? item.publicacoes?.['pt-BR'] ?? item.versoes?.[0];
-          const thumb = urlMidiaSegura(pub?.corpo?.midia_url);
-          return (
-            <TouchableOpacity
-              key={item.id}
-              style={[
-                styles.itemInventario,
-                item.id === selecionadoId && { borderColor: CORES.azulPrincipal, borderWidth: 2 },
-              ]}
-              onPress={() => carregarCampos(item, idioma)}
-            >
-              {thumb && (
-                <View style={styles.thumbInventario}>
-                  <Image source={{ uri: thumb }} resizeMode="cover" style={{ width: '100%', height: '100%' }} />
-                </View>
-              )}
-              <View style={{ flex: 1 }}>
-                <Text style={styles.secaoChave}>{item.chave}</Text>
-                <Text style={styles.itemTitulo} numberOfLines={1}>
-                  {pub?.titulo ?? 'Sem título publicado'}
-                </Text>
-                <View style={{ flexDirection: 'row', gap: 4, marginTop: 4 }}>
-                  {idiomasPublicos.map((cod) => {
-                    const ok = Boolean(item.publicacoes?.[cod]);
-                    return (
-                      <Text key={cod} style={[styles.badgeIdioma, ok && styles.badgeIdiomaOk]}>
-                        {cod.toUpperCase()}
-                      </Text>
-                    );
-                  })}
-                </View>
-              </View>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
     </View>
   );
 }
@@ -579,57 +403,5 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   linkFechar: { fontSize: 12, fontWeight: '700', color: CORES.textoSuave },
-  painelFluxo: {
-    marginTop: 12,
-    padding: 10,
-    borderRadius: 8,
-    backgroundColor: CORES.fundoClaro,
-    borderWidth: 1,
-    borderColor: CORES.borda,
-  },
-  fluxoTitulo: { fontSize: 12, fontWeight: '700', color: CORES.azulEscuro },
-  fluxoMotivo: { fontSize: 12, color: CORES.perigo, marginTop: 4 },
-  itemHistorico: {
-    paddingVertical: 6,
-    paddingHorizontal: 8,
-    borderRadius: 6,
-    backgroundColor: CORES.fundoClaro,
-    borderWidth: 1,
-    borderColor: CORES.borda,
-    marginTop: 4,
-  },
-  itemHistoricoTexto: { fontSize: 11, color: CORES.texto, fontWeight: '600' },
-  itemInventario: {
-    flexDirection: 'row',
-    gap: 10,
-    alignItems: 'center',
-    padding: 8,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: CORES.borda,
-    marginBottom: 8,
-    backgroundColor: CORES.branco,
-  },
-  thumbInventario: {
-    width: 64,
-    height: 46,
-    borderRadius: 6,
-    overflow: 'hidden',
-    backgroundColor: '#061f30',
-  },
-  itemTitulo: { fontSize: 13, fontWeight: '700', color: CORES.azulEscuro, marginTop: 1 },
-  badgeIdioma: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: CORES.textoSuave,
-    backgroundColor: CORES.fundoClaro,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
-  },
-  badgeIdiomaOk: {
-    color: CORES.sucesso,
-    backgroundColor: '#e6f7ed',
-  },
   vazio: { fontSize: 13, color: CORES.textoSuave, paddingVertical: 8 },
 });

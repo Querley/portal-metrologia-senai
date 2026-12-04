@@ -280,6 +280,7 @@ export function InternalLabScreen({
     solicitacaoId: string;
     servicoId: string;
     equipamentoId: string;
+    equipamentosHoras?: Array<{ equipamento_id: string; horas: number }>;
     descricao: string;
     quantidade: string;
     horas: string;
@@ -292,14 +293,24 @@ export function InternalLabScreen({
   }): Promise<boolean> {
     const supabase = obterSupabaseMobile();
     if (!supabase) return false;
+    const listaEquipamentos =
+      payload.equipamentosHoras && payload.equipamentosHoras.length > 0
+        ? payload.equipamentosHoras
+        : [
+            {
+              equipamento_id: payload.equipamentoId,
+              horas: Number(payload.horas.replace(',', '.')) || 8,
+            },
+          ];
+    const totalHoras = listaEquipamentos.reduce((s, e) => s + e.horas, 0);
     const { data, error } = payload.versaoEmEdicao
       ? await supabase.rpc('revisar_pre_proposta_demonstrativa', {
           versao: payload.versaoEmEdicao,
           servico: payload.servicoId,
-          equipamento: payload.equipamentoId,
+          equipamento: listaEquipamentos[0].equipamento_id,
           descricao: payload.descricao.trim(),
           quantidade: Number(payload.quantidade) || 1,
-          horas: Number(payload.horas.replace(',', '.')) || 8,
+          horas: totalHoras,
           custos_extras: Number(payload.custosExtras.replace(',', '.')) || 0,
           percentual_lucro: Number(payload.percentualLucro.replace(',', '.')) || 18,
           destinatario: payload.destinatario.trim(),
@@ -308,12 +319,7 @@ export function InternalLabScreen({
       : await supabase.rpc('criar_nova_pre_proposta_multiequipamento_demonstrativa', {
           solicitacao: payload.solicitacaoId,
           servico: payload.servicoId,
-          equipamentos_horas: [
-            {
-              equipamento_id: payload.equipamentoId,
-              horas: Number(payload.horas.replace(',', '.')) || 8,
-            },
-          ],
+          equipamentos_horas: listaEquipamentos,
           descricao: payload.descricao.trim(),
           quantidade: Number(payload.quantidade) || 1,
           custos_extras: Number(payload.custosExtras.replace(',', '.')) || 0,
@@ -736,7 +742,7 @@ export function InternalLabScreen({
         return null;
       }
       const { data } = supabase.storage.from('conteudo-publico').getPublicUrl(caminho);
-      setAvisoOperacional('Mídia enviada! Salve o rascunho para vincular à versão.');
+      setAvisoOperacional('Mídia enviada! Clique em "Publicar no site" para aplicar.');
       return { url: data.publicUrl, tipo: ehVideo ? 'video' : 'imagem' };
     } catch {
       setAvisoOperacional('Falha ao enviar mídia para o storage.');
@@ -744,60 +750,57 @@ export function InternalLabScreen({
     }
   }
 
-  async function salvarRascunhoCms(payload: {
+  async function publicarDiretoCms(payload: {
     chave: string;
     tipo: string;
     idioma: string;
     titulo: string;
     corpo: CorpoCms;
-  }): Promise<string | boolean> {
+  }): Promise<boolean> {
     const supabase = obterSupabaseMobile();
     if (!supabase) return false;
-    const { data, error } = await supabase.rpc('salvar_versao_conteudo_demonstrativo', {
+    const resSalvar = await supabase.rpc('salvar_versao_conteudo_demonstrativo', {
       chave_conteudo: payload.chave.trim(),
       tipo_conteudo: payload.tipo.trim(),
       idioma_conteudo: payload.idioma,
       titulo_conteudo: payload.titulo.trim(),
       corpo_conteudo: payload.corpo,
     });
-    if (error) {
-      setAvisoOperacional(error.message);
+    if (resSalvar.error || !resSalvar.data) {
+      setAvisoOperacional(resSalvar.error?.message || 'Erro ao salvar conteúdo.');
+      return false;
+    }
+    const versaoId = String(resSalvar.data);
+    const resEnviar = await supabase.rpc('enviar_versao_conteudo_validacao_demonstrativa', {
+      versao: versaoId,
+    });
+    if (resEnviar.error) {
+      setAvisoOperacional(resEnviar.error.message);
+      return false;
+    }
+    const resAprovar = await supabase.rpc('decidir_versao_conteudo_demonstrativa', {
+      versao: versaoId,
+      aprovar: true,
+      justificativa: null,
+    });
+    if (resAprovar.error) {
+      setAvisoOperacional(resAprovar.error.message);
+      return false;
+    }
+    const resPublicar = await supabase.rpc('publicar_versao_conteudo_demonstrativo', {
+      versao: versaoId,
+    });
+    if (resPublicar.error) {
+      setAvisoOperacional(resPublicar.error.message);
       return false;
     }
     await recarregarContexto(perfil);
-    setAvisoOperacional('Rascunho CMS salvo!');
-    return data ? String(data) : true;
-  }
-
-  async function executarAcaoCms(
-    versaoId: string,
-    acao: 'enviar' | 'aprovar' | 'devolver' | 'publicar',
-    justificativa?: string,
-  ) {
-    const supabase = obterSupabaseMobile();
-    if (!supabase) return;
-    const { error } =
-      acao === 'enviar'
-        ? await supabase.rpc('enviar_versao_conteudo_validacao_demonstrativa', { versao: versaoId })
-        : acao === 'publicar'
-          ? await supabase.rpc('publicar_versao_conteudo_demonstrativo', { versao: versaoId })
-          : await supabase.rpc('decidir_versao_conteudo_demonstrativa', {
-              versao: versaoId,
-              aprovar: acao === 'aprovar',
-              justificativa: acao === 'devolver' ? (justificativa ?? '').trim() : null,
-            });
-    if (error) {
-      setAvisoOperacional(error.message);
-      return;
-    }
-    await recarregarContexto(perfil);
-    setAvisoOperacional('Ação de conteúdo concluída!');
-    if (acao === 'publicar') {
-      void dispararNotificacaoLocal(
-        'Conteúdo público atualizado',
-        'Nova versão do portal público publicada com sucesso.',
-      );
-    }
+    setAvisoOperacional('Conteúdo publicado diretamente no site!');
+    void dispararNotificacaoLocal(
+      'Conteúdo público atualizado',
+      'Nova versão publicada diretamente pelo Administrador.',
+    );
+    return true;
   }
 
   async function enviarMensagemInternaParaCliente() {
@@ -852,6 +855,7 @@ export function InternalLabScreen({
         }}
         itens={[
           { id: 'visao-geral', icone: '📊', rotuloCurto: 'Visão', rotuloCompleto: 'Visão Geral' },
+          { id: 'conhecimento', icone: '💡', rotuloCurto: 'Lições', rotuloCompleto: 'Conhecimento & Q1-Q3' },
           {
             id: 'solicitacoes',
             icone: '📄',
@@ -873,7 +877,6 @@ export function InternalLabScreen({
             rotuloCompleto: 'Execuções & Fechamento',
             badge: contexto.execucoes.length,
           },
-          { id: 'conhecimento', icone: '💡', rotuloCurto: 'Lições', rotuloCompleto: 'Conhecimento & Q1-Q3' },
           {
             id: 'mensagens',
             icone: '💬',
@@ -1043,8 +1046,7 @@ export function InternalLabScreen({
           {aba === 'cms' && podeCms && (
             <CmsTab
               conteudos={versoesCmsDb}
-              aoSalvarRascunho={salvarRascunhoCms}
-              aoExecutarAcao={executarAcaoCms}
+              aoPublicarDireto={publicarDiretoCms}
               aoEnviarMidia={enviarMidiaCms}
             />
           )}

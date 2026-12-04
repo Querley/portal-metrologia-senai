@@ -32,6 +32,7 @@ export function SolicitacoesTab({
   aoAbrirChatbotProtocolo: (codigo: number) => void;
   aoAbrirAnexo: (bucket: 'solicitacoes' | 'mensagens', caminho: string, nome: string) => Promise<void>;
 }) {
+  const [filtrosAbertos, setFiltrosAbertos] = useState(false);
   const [busca, setBusca] = useState('');
   const [filtroAcesso, setFiltroAcesso] = useState('todos');
   const [filtroAtendimento, setFiltroAtendimento] = useState(
@@ -131,24 +132,31 @@ export function SolicitacoesTab({
         ))}
       </View>
 
-      {/* Busca e Filtros Avançados */}
+      {/* Busca e Filtros Avançados (Colapsável por padrão) */}
       <View style={estilosComuns.card}>
-        <View style={estilosComuns.linhaEntre}>
+        <TouchableOpacity
+          style={estilosComuns.linhaEntre}
+          onPress={() => setFiltrosAbertos((a) => !a)}
+        >
           <Text style={estilosComuns.tituloSecao}>
-            Solicitações ({solicitacoesVisiveis.length}/{contexto.solicitacoes.length})
+            🔎 Busca e Filtros ({solicitacoesVisiveis.length}/{contexto.solicitacoes.length})
           </Text>
-          {(busca || filtroAcesso !== 'todos' || filtroAtendimento !== 'todos') && (
-            <TouchableOpacity
-              onPress={() => {
-                setBusca('');
-                setFiltroAcesso('todos');
-                setFiltroAtendimento('todos');
-              }}
-            >
-              <Text style={styles.linkLimpar}>Limpar filtros</Text>
-            </TouchableOpacity>
-          )}
-        </View>
+          <Text style={styles.linkExpandir}>{filtrosAbertos ? '▾ Fechar' : '▸ Abrir'}</Text>
+        </TouchableOpacity>
+        {(busca || filtroAcesso !== 'todos' || filtroAtendimento !== 'todos') && (
+          <TouchableOpacity
+            style={{ marginTop: 4 }}
+            onPress={() => {
+              setBusca('');
+              setFiltroAcesso('todos');
+              setFiltroAtendimento('todos');
+            }}
+          >
+            <Text style={styles.linkLimpar}>Limpar filtros ativos</Text>
+          </TouchableOpacity>
+        )}
+        {filtrosAbertos && (
+          <View>
         <TextInput
           style={[estilosComuns.input, { marginTop: 8 }]}
           value={busca}
@@ -236,6 +244,8 @@ export function SolicitacoesTab({
             </TouchableOpacity>
           ))}
         </ScrollView>
+          </View>
+        )}
       </View>
 
       {solicitacoesVisiveis.length === 0 ? (

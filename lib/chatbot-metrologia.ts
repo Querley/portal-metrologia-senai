@@ -2170,7 +2170,7 @@ export async function consultarChatbotPublicoComIa(params: {
   const url = resolverUrlApiChatbot();
   if (url) {
     const controlador = new AbortController();
-    const timer = setTimeout(() => controlador.abort(), 12000);
+    const timer = setTimeout(() => controlador.abort(), 18000);
     try {
       const res = await fetch(url, {
         method: 'POST',

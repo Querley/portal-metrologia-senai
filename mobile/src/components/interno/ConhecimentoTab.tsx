@@ -10,6 +10,7 @@ import {
 } from '@lib/conhecimento-persistente';
 import type { PerfilInterno } from '@lib/contratos';
 import { podeConsultarCustos } from '@lib/custos-equipamento';
+import { quartis } from '@lib/recomendacao';
 import { servicosOficiais } from '@lib/servicos';
 import { CORES, estilosComuns } from '../../theme';
 import type { ServicoCatalogoDb } from './OrcamentosTab';
@@ -117,6 +118,7 @@ export function ConhecimentoTab({
   aoFormalizarLicao: (licaoId: string) => Promise<void>;
   aoConsultarRecomendacao: (servicoId: string, quantidade: number) => Promise<string>;
 }) {
+  const [filtrosAbertos, setFiltrosAbertos] = useState(false);
   const [busca, setBusca] = useState('');
   const [filtro, setFiltro] = useState<'todos' | 'sem_licao' | 'em_validacao' | 'formalizada' | 'assertivo'>('todos');
   const [ordenacao, setOrdenacao] = useState<'recentes' | 'antigas' | 'empresa' | 'desvio'>('recentes');
@@ -263,32 +265,33 @@ export function ConhecimentoTab({
       });
   }, [busca, contexto.indicadores, filtro, ordenacao]);
 
+  const simulacaoLocalQ1Q3 = useMemo(() => {
+    const idAtivo = servicoRecId || servicosDb[0]?.id || '';
+    const srv = servicosDb.find((s) => s.id === idAtivo);
+    if (!srv) return { suficiente: false, total: 0, q1: 0, mediana: 0, q3: 0 };
+    const vals = contexto.indicadores
+      .filter((i) => i.servico_slug === srv.slug)
+      .map((i) => {
+        const sol = contexto.solicitacoes.find((s) => s.codigo === i.solicitacao_codigo);
+        const qtdHist = Math.max(1, Number(sol?.quantidade ?? 1));
+        const h = Number(i.horas_realizadas ?? i.horas_estimadas ?? 0);
+        return h > 0 ? h / qtdHist : 0;
+      })
+      .filter((v) => Number.isFinite(v) && v > 0);
+    if (vals.length < 3) return { suficiente: false, total: vals.length, q1: 0, mediana: 0, q3: 0 };
+    const q = quartis(vals);
+    return {
+      suficiente: true,
+      total: vals.length,
+      q1: q ? Number(q.q1.toFixed(2)) : 0,
+      mediana: q ? Number(q.mediana.toFixed(2)) : 0,
+      q3: q ? Number(q.q3.toFixed(2)) : 0,
+    };
+  }, [contexto.indicadores, contexto.solicitacoes, servicoRecId, servicosDb]);
+
   return (
     <View>
-      {/* BLOCO 1: Síntese & Conhecimento Aprendido */}
-      <View style={[estilosComuns.card, { borderLeftWidth: 4, borderLeftColor: CORES.azulPrincipal }]}>
-        <Text style={estilosComuns.badge}>1. CONHECIMENTO & CALIBRAÇÃO</Text>
-        <Text style={estilosComuns.tituloSecao}>O que aprendemos até aqui</Text>
-        <View style={{ gap: 8, marginTop: 8 }}>
-          <View style={styles.insightBox}>
-            <Text style={styles.insightTitulo}>📐 Precisão das estimativas</Text>
-            <Text style={styles.insightTexto}>{conhecimentoLicoes.alertaDesvio}</Text>
-          </View>
-          <TouchableOpacity
-            style={styles.insightBox}
-            onPress={() => setFiltro(semLicao > 0 ? 'sem_licao' : emValidacao > 0 ? 'em_validacao' : 'todos')}
-          >
-            <Text style={styles.insightTitulo}>📝 Cobertura de conhecimento</Text>
-            <Text style={styles.insightTexto}>{conhecimentoLicoes.alertaCobertura}</Text>
-          </TouchableOpacity>
-          <View style={styles.insightBox}>
-            <Text style={styles.insightTitulo}>🏷️ Padrão identificado</Text>
-            <Text style={styles.insightTexto}>{conhecimentoLicoes.temaDominante}</Text>
-          </View>
-        </View>
-      </View>
-
-      {/* KPIs clicáveis */}
+      {/* KPIs clicáveis primeiro (igual à Visão Geral) */}
       <View style={styles.gradeKpis}>
         {[
           { rotulo: 'Sem lição', valor: semLicao, id: 'sem_licao' as const },
@@ -308,6 +311,29 @@ export function ConhecimentoTab({
             <Text style={styles.kpiRotulo}>{k.rotulo}</Text>
           </TouchableOpacity>
         ))}
+      </View>
+
+      {/* Síntese & Conhecimento Aprendido (Compacto e Visual) */}
+      <View style={[estilosComuns.card, { borderLeftWidth: 4, borderLeftColor: CORES.azulPrincipal }]}>
+        <Text style={estilosComuns.badge}>CONHECIMENTO & CALIBRAÇÃO</Text>
+        <Text style={estilosComuns.tituloSecao}>Panorama de Aprendizado</Text>
+        <View style={{ gap: 8, marginTop: 8 }}>
+          <View style={styles.insightBox}>
+            <Text style={styles.insightTitulo}>📐 Precisão das estimativas</Text>
+            <Text style={styles.insightTexto}>{conhecimentoLicoes.alertaDesvio}</Text>
+          </View>
+          <TouchableOpacity
+            style={styles.insightBox}
+            onPress={() => setFiltro(semLicao > 0 ? 'sem_licao' : emValidacao > 0 ? 'em_validacao' : 'todos')}
+          >
+            <Text style={styles.insightTitulo}>📝 Cobertura de conhecimento</Text>
+            <Text style={styles.insightTexto}>{conhecimentoLicoes.alertaCobertura}</Text>
+          </TouchableOpacity>
+          <View style={styles.insightBox}>
+            <Text style={styles.insightTitulo}>🏷️ Padrão identificado</Text>
+            <Text style={styles.insightTexto}>{conhecimentoLicoes.temaDominante}</Text>
+          </View>
+        </View>
       </View>
 
       {/* Painéis Visuais BI de Lições e Assertividade */}
@@ -477,28 +503,48 @@ export function ConhecimentoTab({
                 <Text style={estilosComuns.textoBotaoPrimario}>Recomendar</Text>
               </TouchableOpacity>
             </View>
+            <View style={{ marginTop: 8, backgroundColor: '#F0F9FF', padding: 8, borderRadius: 8 }}>
+              {simulacaoLocalQ1Q3.suficiente ? (
+                <Text style={{ fontSize: 12, color: CORES.azulEscuro, fontWeight: '700' }}>
+                  📊 Histórico normalizado ({simulacaoLocalQ1Q3.total} reg.): Mediana {simulacaoLocalQ1Q3.mediana}h/pç · Faixa {simulacaoLocalQ1Q3.q1}h–{simulacaoLocalQ1Q3.q3}h/pç → Lote ({Math.max(1, Number(qtdRec) || 1)} pçs): {(simulacaoLocalQ1Q3.q1 * Math.max(1, Number(qtdRec) || 1)).toFixed(1)}h–{(simulacaoLocalQ1Q3.q3 * Math.max(1, Number(qtdRec) || 1)).toFixed(1)}h (Mediana {(simulacaoLocalQ1Q3.mediana * Math.max(1, Number(qtdRec) || 1)).toFixed(1)}h)
+                </Text>
+              ) : (
+                <Text style={{ fontSize: 12, color: CORES.textoSuave }}>
+                  📊 Histórico insuficiente para este serviço ({simulacaoLocalQ1Q3.total}/3 registros normalizados por peça).
+                </Text>
+              )}
+            </View>
             {resultadoRec ? <Text style={styles.resultadoRec}>{resultadoRec}</Text> : null}
           </View>
         )}
       </View>
 
-      {/* Filtros dos indicadores */}
+      {/* Busca e Filtros (Colapsável por padrão) */}
       <View style={estilosComuns.card}>
-        <View style={estilosComuns.linhaEntre}>
+        <TouchableOpacity
+          style={estilosComuns.linhaEntre}
+          onPress={() => setFiltrosAbertos((a) => !a)}
+        >
           <Text style={estilosComuns.tituloSecao}>
-            Lições ({indicadoresVisiveis.length}/{contexto.indicadores.length})
+            🔎 Busca e Filtros ({indicadoresVisiveis.length}/{contexto.indicadores.length})
           </Text>
-          {(busca || filtro !== 'todos') && (
-            <TouchableOpacity
-              onPress={() => {
-                setBusca('');
-                setFiltro('todos');
-              }}
-            >
-              <Text style={styles.linkLimpar}>Limpar filtros</Text>
-            </TouchableOpacity>
-          )}
-        </View>
+          <Text style={{ fontSize: 12, fontWeight: '800', color: CORES.azulPrincipal }}>
+            {filtrosAbertos ? '▾ Fechar' : '▸ Abrir'}
+          </Text>
+        </TouchableOpacity>
+        {(busca || filtro !== 'todos') && (
+          <TouchableOpacity
+            style={{ marginTop: 4 }}
+            onPress={() => {
+              setBusca('');
+              setFiltro('todos');
+            }}
+          >
+            <Text style={styles.linkLimpar}>Limpar filtros ativos</Text>
+          </TouchableOpacity>
+        )}
+        {filtrosAbertos && (
+          <View>
         <TextInput
           style={[estilosComuns.input, { marginTop: 8 }]}
           value={busca}
@@ -551,6 +597,8 @@ export function ConhecimentoTab({
             </TouchableOpacity>
           ))}
         </ScrollView>
+          </View>
+        )}
       </View>
 
       {indicadoresVisiveis.map((ind) => (

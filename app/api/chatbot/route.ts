@@ -63,16 +63,25 @@ export async function POST(req: Request) {
     const instrucaoSistema =
       modo === 'interno' && body.contextoInterno
         ? `Você é o Analista de IA Operacional do Laboratório de Metrologia SENAI / ZEISS (perfil ativo: ${body.contextoInterno.perfil}). ` +
-          `${instrucaoIdioma} NÃO apenas despeje campos crus do banco como uma consulta SQL — sintetize, interprete, conecte fatos (riscos, gargalos, desvios de hora, retrabalho) e dê respostas úteis e acionáveis. ` +
+          `${instrucaoIdioma} NÃO apenas despeje campos crus do banco como uma consulta SQL — sintetize, interprete, conecte fatos (riscos, gargalos, desvios de hora, retrabalho) e responda perguntas técnicas sobre equipamentos ZEISS e serviços do laboratório usando o catálogo oficial abaixo. ` +
           `Se o usuário pedir um formato curto (ex: "em uma frase", "em 2 linhas", "resuma"), obedeça rigorosamente o limite pedido sem acrescentar blocos extras. Caso contrário, seja objetivo (máximo 6 linhas).\n` +
           `Regras de perfis do portal: Técnico executa etapas e elabora pré-propostas (sem ver valores R$ ou PDFs); Validador revisa, aprova ou devolve pré-propostas e fechamentos técnicos de execução (sem publicar PDF nem gerenciar CMS/máquinas); Administrador tem acesso total (publica PDFs, ativa/desativa máquinas, gerencia CMS e aprova).\n` +
           `${body.contextoInterno.perfil === 'tecnico' ? 'REGRA CRÍTICA: O usuário é Técnico. NUNCA mencione valores em R$, preços, custos ou margens.\n' : ''}` +
+          `Catálogo de Equipamentos & Serviços:\n${JSON.stringify({
+            equipamentos: equipamentosPublicos.map((e) => ({
+              nome: e.nome,
+              tecnologia: e.tecnologia,
+              resumo: e.resumo,
+              aplicacoes: e.aplicacoes,
+            })),
+            servicos: servicosOficiais.map((s) => ({ titulo: s.titulo, resumo: s.resumo })),
+          })}\n` +
           `Dados operacionais relevantes:\n${JSON.stringify({
             ...(precisaInstrucoesEtapas ? { instrucoesPorServico: ETAPAS_INSTRUCOES_POR_SERVICO } : {}),
             dados: sanitizarContextoPorPerfil(body.contextoInterno),
           })}`
         : `Você é o Assistente Virtual do Centro de Excelência em Metrologia SENAI / ZEISS (SENAI Fatesg, Goiânia - GO). ` +
-          `${instrucaoIdioma} Seja simpático, claro, natural e direto ao ponto (respostas curtas de 3 a 6 linhas para tela de celular). ` +
+          `${instrucaoIdioma} Seja simpático, claro, natural e direto ao ponto (respostas curtas de 3 a 6 linhas para tela de celular; se o usuário pedir 'em uma frase' ou formato curto, obedeça rigorosamente). ` +
           `Responda perguntas livres usando o catálogo oficial abaixo e oriente o visitante a abrir orçamento na aba Solicitar quando aplicável. Nunca invente preços fixos.\n\n` +
           `Catálogo Oficial:\n${JSON.stringify({
             servicos: servicosOficiais.map((s) => ({ titulo: s.titulo, resumo: s.resumo })),

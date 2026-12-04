@@ -1,12 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { formatarDinheiro } from '@lib/calculos';
+import { calcularProposta, formatarDinheiro } from '@lib/calculos';
 import { correspondeBusca, formatosDataParaBusca } from '@lib/busca-e-filtros';
 import type { ContextoOperacionalLaboratorio } from '@lib/chatbot-metrologia';
 import type { PerfilInterno } from '@lib/contratos';
 import { podeConsultarCustos } from '@lib/custos-equipamento';
 import {
-  calcularPreviaOrcamento,
   podeAprovarOrcamento,
   podeDecidirOrcamento,
   podePublicarOrcamento,
@@ -62,6 +61,7 @@ export function OrcamentosTab({
     solicitacaoId: string;
     servicoId: string;
     equipamentoId: string;
+    equipamentosHoras?: Array<{ equipamento_id: string; horas: number }>;
     descricao: string;
     quantidade: string;
     horas: string;
@@ -81,8 +81,8 @@ export function OrcamentosTab({
   const [formAberto, setFormAberto] = useState(Boolean(solicitacaoSelecionada));
   const [versaoEmEdicao, setVersaoEmEdicao] = useState<string>('');
   const [servicoId, setServicoId] = useState(servicosDb[0]?.id ?? '');
-  const [equipamentoId, setEquipamentoId] = useState(equipamentosDb[0]?.id ?? '');
-  const [horas, setHoras] = useState('8');
+  const [horasPorMaquina, setHorasPorMaquina] = useState<Record<string, string>>({});
+  const [maquinasSelecionadasIds, setMaquinasSelecionadasIds] = useState<string[]>([]);
   const [custosExtras, setCustosExtras] = useState('0');
   const [margem, setMargem] = useState('18');
   const [quantidade, setQuantidade] = useState(String(solicitacaoSelecionada?.quantidade ?? '1'));
@@ -97,6 +97,7 @@ export function OrcamentosTab({
   const [erroForm, setErroForm] = useState('');
   const [salvando, setSalvando] = useState(false);
 
+  const [filtrosAbertos, setFiltrosAbertos] = useState(false);
   const [busca, setBusca] = useState('');
   const [filtroEstado, setFiltroEstado] = useState('todos');
   const [filtroMaquina, setFiltroMaquina] = useState('todas');
@@ -115,7 +116,11 @@ export function OrcamentosTab({
     [equipamentosDb],
   );
   const servicoEfetivoId = servicoId || servicosDb[0]?.id || '';
-  const equipamentoEfetivoId = equipamentoId || equipamentosAtivos[0]?.id || '';
+  const idsMaquinasAtivas = useMemo(() => {
+    const validos = maquinasSelecionadasIds.filter((id) => equipamentosAtivos.some((e) => e.id === id));
+    if (validos.length > 0) return validos;
+    return equipamentosAtivos[0]?.id ? [equipamentosAtivos[0].id] : [];
+  }, [equipamentosAtivos, maquinasSelecionadasIds]);
 
   const custosVigentes = useMemo(() => {
     const mapa = new Map<string, CustoEquipamentoDb>();
@@ -126,11 +131,6 @@ export function OrcamentosTab({
     }
     return mapa;
   }, [custosDb]);
-
-  const custoHoraVigente = useMemo(() => {
-    const c = custosVigentes.get(equipamentoEfetivoId);
-    return c ? String(c.custo_hora) : '230';
-  }, [custosVigentes, equipamentoEfetivoId]);
 
   useEffect(() => {
     if (!solicitacaoSelecionada) return;
@@ -144,8 +144,30 @@ export function OrcamentosTab({
   }, [solicitacaoSelecionada]);
 
   const qtdNum = Math.max(1, Math.round(Number(quantidade) || 1));
-  const horasPorPecaNum = Math.max(0, Number(horas.replace(',', '.')) || 0);
-  const horasTotais = Number((horasPorPecaNum * qtdNum).toFixed(2));
+
+  const equipamentosCalculados = useMemo(() => {
+    return idsMaquinasAtivas.map((id) => {
+      const maq = equipamentosAtivos.find((e) => e.id === id);
+      const c = custosVigentes.get(id);
+      const custoHora = c ? String(c.custo_hora) : '230';
+      const hPorPeca = Math.max(0, Number((horasPorMaquina[id] ?? '4').replace(',', '.')) || 0);
+      const hTotal = Number((hPorPeca * qtdNum).toFixed(2));
+      return {
+        equipamentoId: id,
+        nome: maq?.nome ?? 'Equipamento',
+        custoHora,
+        horasPorPeca: hPorPeca,
+        horasTotais: hTotal,
+      };
+    });
+  }, [custosVigentes, equipamentosAtivos, horasPorMaquina, idsMaquinasAtivas, qtdNum]);
+
+  const horasPorPecaNum = Number(
+    equipamentosCalculados.reduce((s, e) => s + e.horasPorPeca, 0).toFixed(2),
+  );
+  const horasTotais = Number(
+    equipamentosCalculados.reduce((s, e) => s + e.horasTotais, 0).toFixed(2),
+  );
   const diasEstimadosLote = Math.max(3, Math.ceil(horasTotais / 6) + 1);
 
   useEffect(() => {
@@ -155,37 +177,69 @@ export function OrcamentosTab({
   }, [diasEstimadosLote, entregaEditadaManualmente, horasTotais]);
 
   const previa = useMemo(() => {
-    return calcularPreviaOrcamento(
-      {
-        descricao: descricao || 'Serviço metrológico',
-        quantidade: String(qtdNum),
-        horas: String(horasTotais),
-        custosExtras: custosExtras || '0',
-        percentualLucro: margem || '18',
-      },
-      custoHoraVigente,
-    );
-  }, [custoHoraVigente, custosExtras, descricao, horasTotais, margem, qtdNum]);
+    if (equipamentosCalculados.length === 0 || horasTotais <= 0) return null;
+    try {
+      return calcularProposta([
+        {
+          servicoId: 'previa',
+          descricao: descricao || 'Serviço metrológico',
+          quantidade: String(qtdNum),
+          usos: equipamentosCalculados.map((e) => ({
+            maquinaId: e.equipamentoId,
+            horas: String(e.horasTotais),
+            custoHora: e.custoHora,
+          })),
+          custosExtras: String(Math.max(0, Number(custosExtras.replace(',', '.')) || 0)),
+          percentualLucro: String(Number(margem.replace(',', '.')) || 0),
+        },
+      ])[0];
+    } catch {
+      return null;
+    }
+  }, [custosExtras, descricao, equipamentosCalculados, horasTotais, margem, qtdNum]);
 
   const faixaQ1Q3 = useMemo(() => {
     const srvSelecionado = servicosDb.find((s) => s.id === servicoEfetivoId);
-    const indicadoresFiltrados = srvSelecionado
-      ? contexto.indicadores.filter((i) => i.servico_slug === srvSelecionado.slug)
-      : [];
-    const base = indicadoresFiltrados.length >= 3 ? indicadoresFiltrados : contexto.indicadores;
-    const valores = base
-      .map((i) => Number(i.horas_realizadas ?? i.horas_estimadas ?? 0))
+    if (!srvSelecionado) {
+      return { suficiente: false, totalRegistros: 0, q1: 0, mediana: 0, q3: 0 };
+    }
+    const indicadoresDoServico = contexto.indicadores.filter(
+      (i) => i.servico_slug === srvSelecionado.slug,
+    );
+    const valoresPorPeca = indicadoresDoServico
+      .map((i) => {
+        const sol = contexto.solicitacoes.find(
+          (s) => s.codigo === i.solicitacao_codigo,
+        );
+        const qtdHist = Math.max(1, Number(sol?.quantidade ?? 1));
+        const horasHist = Number(i.horas_realizadas ?? i.horas_estimadas ?? 0);
+        return horasHist > 0 ? horasHist / qtdHist : 0;
+      })
       .filter((v) => Number.isFinite(v) && v > 0);
-    const q = quartis(valores.length >= 3 ? valores : [4, 5, 6, 6, 7, 8, 9, 10, 12]);
+
+    if (valoresPorPeca.length < 3) {
+      return {
+        suficiente: false,
+        totalRegistros: valoresPorPeca.length,
+        q1: 0,
+        mediana: 0,
+        q3: 0,
+      };
+    }
+    const q = quartis(valoresPorPeca);
     return {
-      q1: q ? Number(q.q1.toFixed(1)) : 6,
-      mediana: q ? Number(q.mediana.toFixed(1)) : 7,
-      q3: q ? Number(q.q3.toFixed(1)) : 9,
+      suficiente: true,
+      totalRegistros: valoresPorPeca.length,
+      q1: q ? Number(q.q1.toFixed(2)) : 0,
+      mediana: q ? Number(q.mediana.toFixed(2)) : 0,
+      q3: q ? Number(q.q3.toFixed(2)) : 0,
     };
-  }, [contexto.indicadores, servicoEfetivoId, servicosDb]);
+  }, [contexto.indicadores, contexto.solicitacoes, servicoEfetivoId, servicosDb]);
 
   const foraDaFaixaQ1Q3 =
-    horasPorPecaNum > 0 && (horasPorPecaNum < faixaQ1Q3.q1 || horasPorPecaNum > faixaQ1Q3.q3);
+    faixaQ1Q3.suficiente &&
+    horasPorPecaNum > 0 &&
+    (horasPorPecaNum < faixaQ1Q3.q1 || horasPorPecaNum > faixaQ1Q3.q3);
 
   const solicitacoesElegiveis = useMemo(
     () => contexto.solicitacoes.filter((s) => s.solicitacao_id && !s.tem_pre_proposta),
@@ -195,11 +249,12 @@ export function OrcamentosTab({
   const orcamentosVisiveis = useMemo(() => {
     return contexto.orcamentos
       .filter((orc) => {
+        const est = (orc.estado ?? '').trim().toLowerCase();
         if (filtroEstado === 'rascunho_devolvida') {
-          if (orc.estado !== 'rascunho' && orc.estado !== 'devolvida') return false;
+          if (est !== 'rascunho' && est !== 'devolvida') return false;
         } else if (filtroEstado === 'aprovada_publicada') {
-          if (orc.estado !== 'aprovada' && orc.estado !== 'publicada') return false;
-        } else if (filtroEstado !== 'todos' && orc.estado !== filtroEstado) {
+          if (est !== 'aprovada' && est !== 'publicada') return false;
+        } else if (filtroEstado !== 'todos' && est !== filtroEstado) {
           return false;
         }
         if (filtroMaquina !== 'todas' && orc.equipamento_nome !== filtroMaquina) return false;
@@ -332,61 +387,89 @@ export function OrcamentosTab({
               })}
             </ScrollView>
 
-            <Text style={estilosComuns.rotuloCampo}>Equipamento ZEISS</Text>
+            <Text style={estilosComuns.rotuloCampo}>Equipamentos ZEISS (selecione 1 ou mais)</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
               {equipamentosAtivos.map((eq) => {
-                const ativo = equipamentoEfetivoId === eq.id;
+                const ativo = idsMaquinasAtivas.includes(eq.id);
                 return (
                   <TouchableOpacity
                     key={eq.id}
                     style={[estilosComuns.chip, ativo && estilosComuns.chipAtivo, { marginRight: 6 }]}
-                    onPress={() => setEquipamentoId(eq.id)}
+                    onPress={() => {
+                      setMaquinasSelecionadasIds((atuais) => {
+                        const base = atuais.length > 0 ? atuais : idsMaquinasAtivas;
+                        if (base.includes(eq.id)) {
+                          return base.length > 1 ? base.filter((id) => id !== eq.id) : base;
+                        }
+                        return [...base, eq.id];
+                      });
+                    }}
                   >
                     <Text style={[estilosComuns.chipTexto, ativo && estilosComuns.chipTextoAtivo]}>
-                      {eq.nome}
+                      {ativo ? '✓ ' : '+ '}{eq.nome}
                     </Text>
                   </TouchableOpacity>
                 );
               })}
             </ScrollView>
 
-            <View style={estilosComuns.linha}>
-              <View style={{ flex: 1 }}>
-                <Text style={estilosComuns.rotuloCampo}>Horas / peça</Text>
-                <TextInput
-                  style={estilosComuns.input}
-                  keyboardType="numeric"
-                  value={horas}
-                  onChangeText={setHoras}
-                />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={estilosComuns.rotuloCampo}>Quantidade (pçs)</Text>
-                <TextInput
-                  style={estilosComuns.input}
-                  keyboardType="numeric"
-                  value={quantidade}
-                  onChangeText={setQuantidade}
-                />
-              </View>
+            <View style={{ gap: 6, marginBottom: 8 }}>
+              {equipamentosCalculados.map((item) => (
+                <View key={item.equipamentoId} style={[estilosComuns.linha, { alignItems: 'center' }]}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: CORES.azulEscuro }}>
+                      {item.nome}
+                    </Text>
+                    {exibeCustos && (
+                      <Text style={{ fontSize: 10.5, color: CORES.textoSuave }}>
+                        {formatarDinheiro(Number(item.custoHora))}/h · Subtotal: {item.horasTotais}h
+                      </Text>
+                    )}
+                  </View>
+                  <View style={{ width: 115 }}>
+                    <Text style={{ fontSize: 10, fontWeight: '700', color: CORES.textoSuave }}>
+                      Horas / peça
+                    </Text>
+                    <TextInput
+                      style={[estilosComuns.input, { marginTop: 2 }]}
+                      keyboardType="numeric"
+                      value={horasPorMaquina[item.equipamentoId] ?? '4'}
+                      onChangeText={(v) =>
+                        setHorasPorMaquina((atual) => ({ ...atual, [item.equipamentoId]: v }))
+                      }
+                    />
+                  </View>
+                </View>
+              ))}
+            </View>
+
+            <View style={{ marginBottom: 6 }}>
+              <Text style={estilosComuns.rotuloCampo}>Quantidade (peças)</Text>
+              <TextInput
+                style={estilosComuns.input}
+                keyboardType="numeric"
+                value={quantidade}
+                onChangeText={setQuantidade}
+              />
             </View>
 
             <View style={styles.resumoLoteBox}>
               <Text style={styles.resumoLoteTexto}>
                 ⏱️ Total do lote: <Text style={{ fontWeight: '800' }}>{horasTotais}h</Text> ({qtdNum} × {horasPorPecaNum}h/peça) · Prazo sugerido: {diasEstimadosLote} dia(s)
               </Text>
+              {faixaQ1Q3.suficiente ? (
+                <Text style={[styles.resumoLoteTexto, { marginTop: 4, color: foraDaFaixaQ1Q3 ? CORES.amareloAlerta : CORES.verde }]}>
+                  📊 Q1–Q3 ({faixaQ1Q3.totalRegistros} serv.): Mediana {faixaQ1Q3.mediana}h/pç · Faixa {faixaQ1Q3.q1}h–{faixaQ1Q3.q3}h/pç (Lote: {(faixaQ1Q3.q1 * qtdNum).toFixed(1)}h–{(faixaQ1Q3.q3 * qtdNum).toFixed(1)}h)
+                </Text>
+              ) : (
+                <Text style={[styles.resumoLoteTexto, { marginTop: 4, color: CORES.textoSuave }]}>
+                  📊 Sem histórico suficiente para faixa Q1–Q3 deste serviço ({faixaQ1Q3.totalRegistros}/3 registros).
+                </Text>
+              )}
             </View>
 
             {exibeCustos ? (
               <View style={[estilosComuns.linha, { marginTop: 8 }]}>
-                <View style={{ flex: 1 }}>
-                  <Text style={estilosComuns.rotuloCampo}>Custo/h vigente</Text>
-                  <View style={[estilosComuns.input, { justifyContent: 'center', backgroundColor: '#F1F5F9' }]}>
-                    <Text style={{ fontWeight: '800', color: CORES.azulEscuro }}>
-                      {formatarDinheiro(Number(custoHoraVigente))}/h
-                    </Text>
-                  </View>
-                </View>
                 <View style={{ flex: 1 }}>
                   <Text style={estilosComuns.rotuloCampo}>Margem (%)</Text>
                   <TextInput
@@ -449,7 +532,7 @@ export function OrcamentosTab({
             />
 
             <Text style={[estilosComuns.rotuloCampo, { marginTop: 8 }]}>
-              Justificativa {foraDaFaixaQ1Q3 ? '(obrigatória — fora de Q1–Q3)' : '(se fora Q1–Q3)'}
+              Justificativa {foraDaFaixaQ1Q3 ? '(obrigatória — fora de Q1–Q3)' : '(opcional)'}
             </Text>
             <TextInput
               style={[
@@ -458,7 +541,11 @@ export function OrcamentosTab({
               ]}
               value={justificativa}
               onChangeText={setJustificativa}
-              placeholder={`Faixa Q1–Q3: ${faixaQ1Q3.q1}h–${faixaQ1Q3.q3}h/pç (Lote: ${(faixaQ1Q3.q1 * qtdNum).toFixed(1)}h–${(faixaQ1Q3.q3 * qtdNum).toFixed(1)}h)`}
+              placeholder={
+                foraDaFaixaQ1Q3
+                  ? 'Explique o motivo de estar fora da faixa Q1–Q3...'
+                  : 'Observação sobre a estimativa (opcional)'
+              }
             />
 
             {erroForm ? (
@@ -499,7 +586,11 @@ export function OrcamentosTab({
                     versaoEmEdicao: versaoEmEdicao || undefined,
                     solicitacaoId: solicitacaoSelecionada?.solicitacao_id ?? '',
                     servicoId: servicoEfetivoId,
-                    equipamentoId: equipamentoEfetivoId,
+                    equipamentoId: equipamentosCalculados[0]?.equipamentoId ?? '',
+                    equipamentosHoras: equipamentosCalculados.map((e) => ({
+                      equipamento_id: e.equipamentoId,
+                      horas: e.horasTotais,
+                    })),
                     descricao,
                     quantidade: String(qtdNum),
                     horas: String(horasTotais),
@@ -533,24 +624,31 @@ export function OrcamentosTab({
         )}
       </View>
 
-      {/* Busca e Filtros */}
+      {/* Busca e Filtros (Colapsável por padrão) */}
       <View style={estilosComuns.card}>
-        <View style={estilosComuns.linhaEntre}>
+        <TouchableOpacity
+          style={estilosComuns.linhaEntre}
+          onPress={() => setFiltrosAbertos((a) => !a)}
+        >
           <Text style={estilosComuns.tituloSecao}>
-            Pré-propostas ({orcamentosVisiveis.length}/{contexto.orcamentos.length})
+            🔎 Busca e Filtros ({orcamentosVisiveis.length}/{contexto.orcamentos.length})
           </Text>
-          {(busca || filtroEstado !== 'todos' || filtroMaquina !== 'todas') && (
-            <TouchableOpacity
-              onPress={() => {
-                setBusca('');
-                setFiltroEstado('todos');
-                setFiltroMaquina('todas');
-              }}
-            >
-              <Text style={styles.linkLimpar}>Limpar filtros</Text>
-            </TouchableOpacity>
-          )}
-        </View>
+          <Text style={styles.linkExpandir}>{filtrosAbertos ? '▾ Fechar' : '▸ Abrir'}</Text>
+        </TouchableOpacity>
+        {(busca || filtroEstado !== 'todos' || filtroMaquina !== 'todas') && (
+          <TouchableOpacity
+            style={{ marginTop: 4 }}
+            onPress={() => {
+              setBusca('');
+              setFiltroEstado('todos');
+              setFiltroMaquina('todas');
+            }}
+          >
+            <Text style={styles.linkLimpar}>Limpar filtros ativos</Text>
+          </TouchableOpacity>
+        )}
+        {filtrosAbertos && (
+          <View>
         <TextInput
           style={[estilosComuns.input, { marginTop: 8 }]}
           value={busca}
@@ -665,7 +763,27 @@ export function OrcamentosTab({
             </TouchableOpacity>
           ))}
         </ScrollView>
+          </View>
+        )}
       </View>
+
+      {orcamentosVisiveis.length === 0 ? (
+        <View style={estilosComuns.card}>
+          <Text style={styles.textoVazio}>Nenhuma pré-proposta encontrada para este filtro.</Text>
+          {(busca || filtroEstado !== 'todos' || filtroMaquina !== 'todas') && (
+            <TouchableOpacity
+              style={{ marginTop: 8 }}
+              onPress={() => {
+                setBusca('');
+                setFiltroEstado('todos');
+                setFiltroMaquina('todas');
+              }}
+            >
+              <Text style={styles.linkExpandir}>Mostrar todas as pré-propostas</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      ) : null}
 
       {orcamentosVisiveis.map((orc) => {
         const decidindo = decisaoAbertaId === orc.versao_id;
@@ -710,10 +828,12 @@ export function OrcamentosTab({
                       aoSelecionarSolicitacao(null);
                       setVersaoEmEdicao(orc.versao_id);
                       setServicoId(dados.servicoId);
-                      setEquipamentoId(dados.equipamentoId);
+                      const qtdEd = Math.max(1, Number(dados.quantidade) || 1);
+                      const hPecaEd = Number(((Number(dados.horas) || 8) / qtdEd).toFixed(2));
+                      setMaquinasSelecionadasIds([dados.equipamentoId]);
+                      setHorasPorMaquina((atual) => ({ ...atual, [dados.equipamentoId]: String(hPecaEd) }));
                       setDescricao(dados.descricao);
                       setQuantidade(dados.quantidade);
-                      setHoras(dados.horas);
                       setCustosExtras(dados.custosExtras);
                       setMargem(dados.percentualLucro);
                       setDestinatario(dados.destinatario);

@@ -44,6 +44,7 @@ export function ExecucoesTab({
   }) => Promise<boolean>;
   aoDecidirFechamento: (execucaoId: string, decisao: 'aprovar' | 'devolver', justificativa: string) => Promise<void>;
 }) {
+  const [filtrosAbertos, setFiltrosAbertos] = useState(false);
   const [busca, setBusca] = useState('');
   const [filtro, setFiltro] = useState<'todos' | 'em_execucao' | 'fechamento_pendente' | 'concluido' | 'retrabalho'>(
     filtroInicial === 'retrabalho' ? 'retrabalho' : 'todos',
@@ -77,7 +78,13 @@ export function ExecucoesTab({
         if (filtro === 'retrabalho' && !exec.retrabalho) return false;
         if (filtro === 'em_execucao' && exec.estado !== 'em_execucao') return false;
         if (filtro === 'fechamento_pendente' && exec.fechamento_estado !== 'em_validacao') return false;
-        if (filtro === 'concluido' && exec.estado !== 'concluido') return false;
+        if (
+          filtro === 'concluido' &&
+          exec.estado !== 'concluido' &&
+          exec.fechamento_estado !== 'aprovado'
+        ) {
+          return false;
+        }
         if (filtroTecnico !== 'todos' && exec.responsavel_nome !== filtroTecnico) return false;
         const nomesEtapas = exec.etapas.map((et) => `${et.titulo} ${et.estado}`).join(' ');
         const nomesMaquinas = exec.equipamentos.map((eq) => eq.nome).join(' ');
@@ -125,7 +132,9 @@ export function ExecucoesTab({
           },
           {
             rotulo: 'Concluídas',
-            valor: contexto.execucoes.filter((e) => e.estado === 'concluido').length,
+            valor: contexto.execucoes.filter(
+              (e) => e.estado === 'concluido' || e.fechamento_estado === 'aprovado',
+            ).length,
             id: 'concluido' as const,
           },
           {
@@ -149,22 +158,29 @@ export function ExecucoesTab({
       </View>
 
       <View style={estilosComuns.card}>
-        <View style={estilosComuns.linhaEntre}>
+        <TouchableOpacity
+          style={estilosComuns.linhaEntre}
+          onPress={() => setFiltrosAbertos((a) => !a)}
+        >
           <Text style={estilosComuns.tituloSecao}>
-            Execuções ({execucoesVisiveis.length}/{contexto.execucoes.length})
+            🔎 Busca e Filtros ({execucoesVisiveis.length}/{contexto.execucoes.length})
           </Text>
-          {(busca || filtro !== 'todos' || filtroTecnico !== 'todos') && (
-            <TouchableOpacity
-              onPress={() => {
-                setBusca('');
-                setFiltro('todos');
-                setFiltroTecnico('todos');
-              }}
-            >
-              <Text style={styles.linkLimpar}>Limpar filtros</Text>
-            </TouchableOpacity>
-          )}
-        </View>
+          <Text style={styles.linkExpandir}>{filtrosAbertos ? '▾ Fechar' : '▸ Abrir'}</Text>
+        </TouchableOpacity>
+        {(busca || filtro !== 'todos' || filtroTecnico !== 'todos') && (
+          <TouchableOpacity
+            style={{ marginTop: 4 }}
+            onPress={() => {
+              setBusca('');
+              setFiltro('todos');
+              setFiltroTecnico('todos');
+            }}
+          >
+            <Text style={styles.linkLimpar}>Limpar filtros ativos</Text>
+          </TouchableOpacity>
+        )}
+        {filtrosAbertos && (
+          <View>
         <TextInput
           style={[estilosComuns.input, { marginTop: 8 }]}
           value={busca}
@@ -276,6 +292,8 @@ export function ExecucoesTab({
             </TouchableOpacity>
           ))}
         </ScrollView>
+          </View>
+        )}
       </View>
 
       {execucoesVisiveis.map((exec) => {

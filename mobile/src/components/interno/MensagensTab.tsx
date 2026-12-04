@@ -21,6 +21,7 @@ export function MensagensTab({
   aoEnviarMensagem: () => Promise<void>;
   aoAbrirAnexo: (bucket: 'solicitacoes' | 'mensagens', caminho: string, nome: string) => Promise<void>;
 }) {
+  const [filtrosAbertos, setFiltrosAbertos] = useState(false);
   const [busca, setBusca] = useState('');
   const [filtro, setFiltro] = useState<'todas' | 'aguardando' | 'respondidas' | 'com_anexos'>('todas');
   const [ordenacao, setOrdenacao] = useState<'recentes' | 'antigas' | 'empresa' | 'codigo'>('recentes');
@@ -89,60 +90,82 @@ export function MensagensTab({
         ))}
       </View>
 
-      {/* Busca, Filtros e Ordenação */}
+      {/* Card Separado 1: Busca, Filtragem (Colapsável) e Seletor de Conversas */}
       <View style={estilosComuns.card}>
-        <Text style={estilosComuns.tituloSecao}>Mensagens com Clientes</Text>
-        <TextInput
-          style={[estilosComuns.input, { marginTop: 8, marginBottom: 8 }]}
-          value={busca}
-          onChangeText={setBusca}
-          placeholder="Buscar por protocolo (#), empresa ou conteúdo..."
-        />
+        <TouchableOpacity
+          style={estilosComuns.linhaEntre}
+          onPress={() => setFiltrosAbertos((a) => !a)}
+        >
+          <Text style={estilosComuns.tituloSecao}>
+            🔎 Busca e Filtros ({conversasFiltradas.length}/{conversas.length})
+          </Text>
+          <Text style={styles.linkExpandir}>{filtrosAbertos ? '▾ Fechar' : '▸ Abrir'}</Text>
+        </TouchableOpacity>
 
-        <Text style={styles.rotuloFiltro}>Filtrar:</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
-          {[
-            { id: 'todas', label: 'Todas' },
-            { id: 'aguardando', label: 'Cliente aguardando' },
-            { id: 'com_anexos', label: 'Com anexos' },
-            { id: 'respondidas', label: 'Respondidas' },
-          ].map((f) => (
-            <TouchableOpacity
-              key={f.id}
-              style={[estilosComuns.chip, filtro === f.id && estilosComuns.chipAtivo, { marginRight: 6 }]}
-              onPress={() => setFiltro(f.id as typeof filtro)}
-            >
-              <Text style={[estilosComuns.chipTexto, filtro === f.id && estilosComuns.chipTextoAtivo]}>
-                {f.label}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
+        {(busca || filtro !== 'todas') && (
+          <TouchableOpacity
+            style={{ marginTop: 4 }}
+            onPress={() => {
+              setBusca('');
+              setFiltro('todas');
+            }}
+          >
+            <Text style={styles.linkLimpar}>Limpar filtros ativos</Text>
+          </TouchableOpacity>
+        )}
 
-        <Text style={styles.rotuloFiltro}>Ordenar:</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
-          {[
-            { id: 'recentes', label: '↓ Mais recentes' },
-            { id: 'antigas', label: '↑ Mais antigas' },
-            { id: 'empresa', label: 'A–Z Empresa' },
-            { id: 'codigo', label: '# Protocolo' },
-          ].map((o) => (
-            <TouchableOpacity
-              key={o.id}
-              style={[estilosComuns.chip, ordenacao === o.id && estilosComuns.chipAtivo, { marginRight: 6 }]}
-              onPress={() => setOrdenacao(o.id as typeof ordenacao)}
-            >
-              <Text style={[estilosComuns.chipTexto, ordenacao === o.id && estilosComuns.chipTextoAtivo]}>
-                {o.label}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
+        {filtrosAbertos && (
+          <View style={{ marginTop: 8 }}>
+            <TextInput
+              style={[estilosComuns.input, { marginBottom: 8 }]}
+              value={busca}
+              onChangeText={setBusca}
+              placeholder="Buscar por protocolo (#), empresa ou conteúdo..."
+            />
 
-        <Text style={styles.rotuloFiltro}>
-          Conversas ({conversasFiltradas.length}):
-        </Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginVertical: 8 }}>
+            <Text style={styles.rotuloFiltro}>Filtrar:</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
+              {[
+                { id: 'todas', label: 'Todas' },
+                { id: 'aguardando', label: 'Cliente aguardando' },
+                { id: 'com_anexos', label: 'Com anexos' },
+                { id: 'respondidas', label: 'Respondidas' },
+              ].map((f) => (
+                <TouchableOpacity
+                  key={f.id}
+                  style={[estilosComuns.chip, filtro === f.id && estilosComuns.chipAtivo, { marginRight: 6 }]}
+                  onPress={() => setFiltro(f.id as typeof filtro)}
+                >
+                  <Text style={[estilosComuns.chipTexto, filtro === f.id && estilosComuns.chipTextoAtivo]}>
+                    {f.label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+
+            <Text style={styles.rotuloFiltro}>Ordenar:</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              {[
+                { id: 'recentes', label: '↓ Mais recentes' },
+                { id: 'antigas', label: '↑ Mais antigas' },
+                { id: 'empresa', label: 'A–Z Empresa' },
+                { id: 'codigo', label: '# Protocolo' },
+              ].map((o) => (
+                <TouchableOpacity
+                  key={o.id}
+                  style={[estilosComuns.chip, ordenacao === o.id && estilosComuns.chipAtivo, { marginRight: 6 }]}
+                  onPress={() => setOrdenacao(o.id as typeof ordenacao)}
+                >
+                  <Text style={[estilosComuns.chipTexto, ordenacao === o.id && estilosComuns.chipTextoAtivo]}>
+                    {o.label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        )}
+
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 10 }}>
           {conversasFiltradas.map((conv) => {
             const ativo = conversaAtiva?.solicitacao_id === conv.solicitacao_id;
             const ultima = conv.mensagens[conv.mensagens.length - 1];
@@ -160,9 +183,16 @@ export function MensagensTab({
             );
           })}
         </ScrollView>
+      </View>
 
+      {/* Card Separado 2: Área Exclusiva das Mensagens */}
+      <View style={estilosComuns.card}>
         {conversaAtiva ? (
           <View>
+            <Text style={estilosComuns.badge}>CONVERSA ATIVA</Text>
+            <Text style={[estilosComuns.tituloSecao, { marginBottom: 10 }]}>
+              #{conversaAtiva.codigo} • {conversaAtiva.empresa}
+            </Text>
             <View style={styles.areaMensagensChat}>
               {conversaAtiva.mensagens.map((m) => (
                 <View
@@ -226,6 +256,8 @@ const styles = StyleSheet.create({
   },
   kpiValor: { fontSize: 18, fontWeight: '800', color: CORES.azulEscuro },
   kpiRotulo: { fontSize: 11, color: CORES.textoSuave, marginTop: 2 },
+  linkExpandir: { fontSize: 12, fontWeight: '800', color: CORES.azulPrincipal },
+  linkLimpar: { fontSize: 12, fontWeight: '800', color: CORES.vermelho },
   rotuloFiltro: { fontSize: 11, fontWeight: '700', color: CORES.textoSuave, marginBottom: 4 },
   areaMensagensChat: { gap: 8, marginBottom: 10 },
   bolhaChat: { borderRadius: 10, padding: 10, maxWidth: '92%' },

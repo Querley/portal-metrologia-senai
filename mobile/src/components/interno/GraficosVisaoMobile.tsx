@@ -19,11 +19,15 @@ function GraficoPizza({
   fatias,
   centroValor,
   centroRotulo,
+  colapsado = false,
+  aoAlternarColapso,
 }: {
   titulo: string;
   fatias: FatiaPizza[];
   centroValor: string;
   centroRotulo: string;
+  colapsado?: boolean;
+  aoAlternarColapso?: () => void;
 }) {
   const total = fatias.reduce((acc, f) => acc + f.valor, 0);
   const raio = 42;
@@ -32,8 +36,19 @@ function GraficoPizza({
 
   return (
     <View style={estilosComuns.card}>
-      <Text style={estilosComuns.tituloSecao}>{titulo}</Text>
+      <TouchableOpacity
+        style={estilosComuns.linhaEntre}
+        disabled={!aoAlternarColapso}
+        onPress={aoAlternarColapso}
+      >
+        <Text style={[estilosComuns.tituloSecao, { flex: 1 }]}>{titulo}</Text>
+        {aoAlternarColapso && (
+          <Text style={styles.toggleSecao}>{colapsado ? '▸ Abrir' : '▾ Ocultar'}</Text>
+        )}
+      </TouchableOpacity>
 
+      {!colapsado && (
+        <>
       <View style={styles.linhaPizza}>
         {/* Anel / Pizza SVG no Web e Barra Proporcional no Nativo */}
         {typeof document !== 'undefined' ? (
@@ -120,6 +135,8 @@ function GraficoPizza({
             ))}
         </View>
       )}
+        </>
+      )}
     </View>
   );
 }
@@ -194,6 +211,17 @@ export function GraficosVisaoMobile({
   const maxServico = Math.max(1, ...topServicos.map(([, v]) => v));
   const totalSolicitacoes = Math.max(1, contexto.solicitacoes.length);
 
+  const [secoesAbertas, setSecoesAbertas] = useState<Record<string, boolean>>({
+    demanda: true,
+    pipeline: true,
+    desempenho: true,
+    ciclo: true,
+    horas: true,
+    maturidade: true,
+  });
+  const alternarSecao = (chave: string) =>
+    setSecoesAbertas((atual) => ({ ...atual, [chave]: !atual[chave] }));
+
   // BI 3: Barras Verticais Agrupadas — Planejado vs Realizado (Horas) com filtro Dropdown
   const [filtroHoras, setFiltroHoras] = useState<'estouros' | 'eficientes' | 'maior_carga' | 'recentes'>('estouros');
   const [dropdownHorasAberto, setDropdownHorasAberto] = useState(false);
@@ -241,16 +269,24 @@ export function GraficosVisaoMobile({
 
   // Bloco 1: Conhecimento Acionável (Gargalo + Desvio por Serviço + Qualidade)
   const conhecimentoVisao = useMemo(() => {
-    let gargalo = 'Operação equilibrada sem acúmulo crítico.';
+    let gargaloTitulo = 'Fluxo equilibrado';
+    let gargaloBadge = 'OK';
+    let gargaloCor = '#059669';
     let destinoGargalo: 'solicitacoes' | 'orcamentos' | 'execucao' = 'execucao';
     if (orcValidacao >= semProposta && orcValidacao > 0) {
-      gargalo = `${orcValidacao} pré-proposta(s) parada(s) em validação comercial.`;
+      gargaloTitulo = 'Propostas em validação';
+      gargaloBadge = `${orcValidacao} paradas`;
+      gargaloCor = '#F59E0B';
       destinoGargalo = 'orcamentos';
     } else if (semProposta > 0) {
-      gargalo = `${semProposta} solicitação(ões) ativada(s) aguardando elaboração de pré-proposta.`;
+      gargaloTitulo = 'Solicitações sem proposta';
+      gargaloBadge = `${semProposta} pendentes`;
+      gargaloCor = '#F59E0B';
       destinoGargalo = 'solicitacoes';
     } else if (emExecucao > 0) {
-      gargalo = `${emExecucao} execução(ões) em andamento no laboratório.`;
+      gargaloTitulo = 'Em execução no laboratório';
+      gargaloBadge = `${emExecucao} ativas`;
+      gargaloCor = '#0284C7';
       destinoGargalo = 'execucao';
     }
 
@@ -274,51 +310,69 @@ export function GraficosVisaoMobile({
         piorServico = slug;
       }
     }
-    const recomendacaoHoras =
-      piorServico && piorDesvio > 5
-        ? `${rotuloNecessidadeCliente(piorServico)} excede o prazo em +${Math.round(piorDesvio)}% na média — ajuste a estimativa nos próximos orçamentos.`
-        : 'Estimativas de horas estão aderentes à capacidade atual do laboratório.';
+    const desvioBadge = piorServico && piorDesvio > 5 ? `+${Math.round(piorDesvio)}%` : 'No prazo';
+    const desvioLabel =
+      piorServico && piorDesvio > 5 ? rotuloNecessidadeCliente(piorServico) : 'Horas dentro da faixa';
 
-    return { gargalo, destinoGargalo, recomendacaoHoras };
+    return { gargaloTitulo, gargaloBadge, gargaloCor, destinoGargalo, desvioBadge, desvioLabel };
   }, [contexto.indicadores, emExecucao, orcValidacao, semProposta]);
 
   return (
     <View>
-      {/* BLOCO 1: Síntese & Conhecimento Operacional */}
+      {/* BLOCO FIXO: Síntese & Conhecimento Operacional (Visual e Enxuto) */}
       <View style={[estilosComuns.card, { borderLeftWidth: 4, borderLeftColor: CORES.azulPrincipal }]}>
-        <Text style={estilosComuns.badge}>1. CONHECIMENTO & DIAGNÓSTICO</Text>
-        <Text style={estilosComuns.tituloSecao}>O que os dados recomendam agora</Text>
+        <Text style={estilosComuns.badge}>CONHECIMENTO & DIAGNÓSTICO</Text>
+        <Text style={estilosComuns.tituloSecao}>Panorama Acionável</Text>
         <View style={{ gap: 8, marginTop: 8 }}>
           <TouchableOpacity
-            style={styles.insightBox}
+            style={styles.insightRow}
             onPress={() => aoNavegar(conhecimentoVisao.destinoGargalo)}
           >
-            <Text style={styles.insightTitulo}>🎯 Gargalo atual</Text>
-            <Text style={styles.insightTexto}>{conhecimentoVisao.gargalo}</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.insightTitulo}>🎯 Gargalo atual</Text>
+              <Text style={styles.insightSub} numberOfLines={1}>{conhecimentoVisao.gargaloTitulo}</Text>
+            </View>
+            <Text style={[styles.insightPill, { backgroundColor: conhecimentoVisao.gargaloCor }]}>
+              {conhecimentoVisao.gargaloBadge}
+            </Text>
           </TouchableOpacity>
+
           <TouchableOpacity
-            style={styles.insightBox}
+            style={styles.insightRow}
             onPress={() => aoNavegar('conhecimento')}
           >
-            <Text style={styles.insightTitulo}>⏱️ Calibração de prazo</Text>
-            <Text style={styles.insightTexto}>{conhecimentoVisao.recomendacaoHoras}</Text>
-          </TouchableOpacity>
-          <View style={styles.insightBox}>
-            <Text style={styles.insightTitulo}>🛡️ Qualidade operacional</Text>
-            <Text style={styles.insightTexto}>
-              {taxaRetrabalho > 15
-                ? `Retrabalho em ${taxaRetrabalho}% (acima do ideal). Priorize revisão de causas na aba Execuções.`
-                : `Taxa de retrabalho controlada em ${taxaRetrabalho}%, com ${assertividadePct}% de assertividade nas estimativas.`}
+            <View style={{ flex: 1 }}>
+              <Text style={styles.insightTitulo}>⏱️ Maior desvio médio</Text>
+              <Text style={styles.insightSub} numberOfLines={1}>{conhecimentoVisao.desvioLabel}</Text>
+            </View>
+            <Text style={[styles.insightPill, { backgroundColor: '#0284C7' }]}>
+              {conhecimentoVisao.desvioBadge}
             </Text>
-          </View>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.insightRow}
+            onPress={() => aoNavegar('execucao')}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={styles.insightTitulo}>🛡️ Qualidade & Retrabalho</Text>
+              <Text style={styles.insightSub} numberOfLines={1}>Assertividade Q1–Q3: {assertividadePct}%</Text>
+            </View>
+            <Text style={[styles.insightPill, { backgroundColor: taxaRetrabalho > 15 ? '#DC2626' : '#059669' }]}>
+              {taxaRetrabalho}% retrab.
+            </Text>
+          </TouchableOpacity>
         </View>
       </View>
 
-      {/* BLOCO 2: Funil Comercial (Entrada -> Pipeline -> Conversão) */}
+      {/* Funil Comercial */}
       {topServicos.length > 0 && (
         <View style={estilosComuns.card}>
-          <Text style={estilosComuns.badge}>2. ENTRADA & FUNIL COMERCIAL</Text>
-          <Text style={estilosComuns.tituloSecao}>Demanda por Serviço (Top 5)</Text>
+          <TouchableOpacity style={estilosComuns.linhaEntre} onPress={() => alternarSecao('demanda')}>
+            <Text style={[estilosComuns.tituloSecao, { flex: 1 }]}>Demanda por Serviço (Top 5)</Text>
+            <Text style={styles.toggleSecao}>{secoesAbertas.demanda ? '▾ Ocultar' : '▸ Abrir'}</Text>
+          </TouchableOpacity>
+          {secoesAbertas.demanda && (
           <View style={{ marginTop: 10, gap: 10 }}>
             {topServicos.map(([nome, qtd], idx) => {
               const largura = Math.max(8, Math.round((qtd / maxServico) * 100));
@@ -346,6 +400,7 @@ export function GraficosVisaoMobile({
               );
             })}
           </View>
+          )}
         </View>
       )}
 
@@ -353,6 +408,8 @@ export function GraficosVisaoMobile({
         titulo="Pipeline de Pré-propostas"
         centroValor={String(contexto.orcamentos.length)}
         centroRotulo="propostas"
+        colapsado={!secoesAbertas.pipeline}
+        aoAlternarColapso={() => alternarSecao('pipeline')}
         fatias={[
           { rotulo: 'Rascunho/Devolv.', valor: orcRascunho, cor: '#64748B', aoTocar: () => aoNavegar('orcamentos') },
           { rotulo: 'Em validação', valor: orcValidacao, cor: '#F59E0B', aoTocar: () => aoNavegar('orcamentos') },
@@ -363,7 +420,11 @@ export function GraficosVisaoMobile({
       />
 
       <View style={estilosComuns.card}>
-        <Text style={estilosComuns.tituloSecao}>Desempenho Executivo</Text>
+        <TouchableOpacity style={estilosComuns.linhaEntre} onPress={() => alternarSecao('desempenho')}>
+          <Text style={[estilosComuns.tituloSecao, { flex: 1 }]}>Desempenho Executivo</Text>
+          <Text style={styles.toggleSecao}>{secoesAbertas.desempenho ? '▾ Ocultar' : '▸ Abrir'}</Text>
+        </TouchableOpacity>
+        {secoesAbertas.desempenho && (
         <View style={styles.gradeBi}>
           {exibeCustos && (
             <View style={styles.cardBi}>
@@ -384,13 +445,16 @@ export function GraficosVisaoMobile({
             </Text>
           </View>
         </View>
+        )}
       </View>
 
-      {/* BLOCO 3: Eficiência Operacional (Ciclo de Valor + Horas Planejado vs Realizado com Dropdown) */}
+      {/* Eficiência Operacional */}
       <GraficoPizza
-        titulo="3. Ciclo de Valor do Laboratório"
+        titulo="Ciclo de Valor do Laboratório"
         centroValor={`${pctConcluido}%`}
         centroRotulo="concluído"
+        colapsado={!secoesAbertas.ciclo}
+        aoAlternarColapso={() => alternarSecao('ciclo')}
         fatias={[
           { rotulo: 'A orçar', valor: semProposta, cor: '#F59E0B', aoTocar: () => aoNavegar('solicitacoes', 'sem_proposta') },
           { rotulo: 'Em execução', valor: emExecucao, cor: '#0284C7', aoTocar: () => aoNavegar('execucao') },
@@ -401,8 +465,19 @@ export function GraficosVisaoMobile({
 
       {comparativoHoras.length > 0 && (
         <View style={estilosComuns.card}>
-          <View style={estilosComuns.linhaEntre}>
+          <TouchableOpacity style={estilosComuns.linhaEntre} onPress={() => alternarSecao('horas')}>
             <Text style={[estilosComuns.tituloSecao, { flex: 1 }]}>Horas: Planejado × Realizado</Text>
+            <Text style={styles.toggleSecao}>{secoesAbertas.horas ? '▾ Ocultar' : '▸ Abrir'}</Text>
+          </TouchableOpacity>
+
+          {secoesAbertas.horas && (
+          <View>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
+            <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+              <Text style={styles.legendaMini}>🟦 Estimado</Text>
+              <Text style={styles.legendaMini}>🟩 No prazo</Text>
+              <Text style={styles.legendaMini}>🟥 Acima</Text>
+            </View>
             <TouchableOpacity
               style={styles.dropdownBtn}
               onPress={() => setDropdownHorasAberto((a) => !a)}
@@ -435,11 +510,6 @@ export function GraficosVisaoMobile({
             </View>
           )}
 
-          <View style={{ flexDirection: 'row', gap: 12, marginTop: 6, marginBottom: 8 }}>
-            <Text style={styles.legendaMini}>🟦 Estimado</Text>
-            <Text style={styles.legendaMini}>🟩 No prazo</Text>
-            <Text style={styles.legendaMini}>🟥 Acima</Text>
-          </View>
           <View style={styles.areaColunas}>
             {comparativoHoras.map((ind) => {
               const est = Number(ind.horas_estimadas ?? 0);
@@ -463,13 +533,19 @@ export function GraficosVisaoMobile({
               );
             })}
           </View>
+          </View>
+          )}
         </View>
       )}
 
-      {/* BLOCO 4: Maturidade & Aprendizado */}
+      {/* Maturidade & Aprendizado */}
       <View style={estilosComuns.card}>
-        <Text style={estilosComuns.badge}>4. MATURIDADE & APRENDIZADO</Text>
-        <Text style={estilosComuns.tituloSecao}>Assertividade & Volume</Text>
+        <TouchableOpacity style={estilosComuns.linhaEntre} onPress={() => alternarSecao('maturidade')}>
+          <Text style={[estilosComuns.tituloSecao, { flex: 1 }]}>Assertividade & Volume</Text>
+          <Text style={styles.toggleSecao}>{secoesAbertas.maturidade ? '▾ Ocultar' : '▸ Abrir'}</Text>
+        </TouchableOpacity>
+        {secoesAbertas.maturidade && (
+        <View>
         <View style={styles.assertividadeBox}>
           <View style={estilosComuns.linhaEntre}>
             <Text style={styles.assertividadeTitulo}>Assertividade Q1–Q3</Text>
@@ -500,6 +576,7 @@ export function GraficosVisaoMobile({
             </View>
           ))}
         </View>
+        )}
       </View>
     </View>
   );
@@ -636,4 +713,25 @@ const styles = StyleSheet.create({
   },
   dropdownItemAtivo: { backgroundColor: '#eff6ff' },
   dropdownItemTexto: { fontSize: 12, color: CORES.texto },
+  toggleSecao: { fontSize: 11.5, fontWeight: '800', color: CORES.azulPrincipal },
+  insightRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: CORES.fundoClaro,
+    borderRadius: 8,
+    padding: 9,
+    borderWidth: 1,
+    borderColor: CORES.borda,
+  },
+  insightSub: { fontSize: 11.5, color: CORES.textoSecundario, marginTop: 1 },
+  insightPill: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#ffffff',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 999,
+    overflow: 'hidden',
+  },
 });

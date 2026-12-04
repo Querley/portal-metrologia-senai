@@ -39,6 +39,7 @@ export function CustosTab({
   }) => Promise<boolean>;
   aoAlternarAtivoEquipamento: (equipamentoId: string, novoAtivo: boolean) => Promise<void>;
 }) {
+  const [filtrosAbertos, setFiltrosAbertos] = useState(false);
   const [busca, setBusca] = useState('');
   const [filtroAtivo, setFiltroAtivo] = useState<'todos' | 'ativos' | 'inativos'>('todos');
   const [ordenacao, setOrdenacao] = useState<'nome' | 'maior_custo' | 'menor_custo'>('nome');
@@ -107,21 +108,28 @@ export function CustosTab({
       </View>
 
       <View style={estilosComuns.card}>
-        <View style={estilosComuns.linhaEntre}>
+        <TouchableOpacity
+          style={estilosComuns.linhaEntre}
+          onPress={() => setFiltrosAbertos((a) => !a)}
+        >
           <Text style={estilosComuns.tituloSecao}>
-            Custos ({equipamentosVisiveis.length}/{equipamentosDb.length})
+            🔎 Busca e Filtros ({equipamentosVisiveis.length}/{equipamentosDb.length})
           </Text>
-          {(busca || filtroAtivo !== 'todos') && (
-            <TouchableOpacity
-              onPress={() => {
-                setBusca('');
-                setFiltroAtivo('todos');
-              }}
-            >
-              <Text style={styles.linkLimpar}>Limpar filtros</Text>
-            </TouchableOpacity>
-          )}
-        </View>
+          <Text style={styles.linkExpandir}>{filtrosAbertos ? '▾ Fechar' : '▸ Abrir'}</Text>
+        </TouchableOpacity>
+        {(busca || filtroAtivo !== 'todos') && (
+          <TouchableOpacity
+            style={{ marginTop: 4 }}
+            onPress={() => {
+              setBusca('');
+              setFiltroAtivo('todos');
+            }}
+          >
+            <Text style={styles.linkLimpar}>Limpar filtros ativos</Text>
+          </TouchableOpacity>
+        )}
+        {filtrosAbertos && (
+          <View>
         <TextInput
           style={[estilosComuns.input, { marginTop: 8 }]}
           value={busca}
@@ -169,6 +177,8 @@ export function CustosTab({
             </TouchableOpacity>
           ))}
         </View>
+          </View>
+        )}
       </View>
 
       {equipamentosVisiveis.map((eq) => {
@@ -313,6 +323,7 @@ const styles = StyleSheet.create({
   kpiValor: { fontSize: 18, fontWeight: '900', color: CORES.azulEscuro },
   kpiRotulo: { fontSize: 11, fontWeight: '700', color: CORES.textoSecundario, marginTop: 2 },
   linkLimpar: { fontSize: 12, fontWeight: '800', color: CORES.vermelho },
+  linkExpandir: { fontSize: 12, fontWeight: '800', color: CORES.azulPrincipal },
   nomeMaquina: { fontSize: 14, fontWeight: '800', color: CORES.azulEscuro },
   metaMaquina: { fontSize: 11.5, color: CORES.textoSecundario, marginTop: 2 },
   valorCusto: { fontSize: 14, fontWeight: '900', color: CORES.azulPrincipal },

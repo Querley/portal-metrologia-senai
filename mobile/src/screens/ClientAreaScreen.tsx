@@ -68,6 +68,7 @@ export function ClientAreaScreen({
   const [novaMensagem, setNovaMensagem] = useState('');
   const [recusando, setRecusando] = useState(false);
   const [motivoRecusa, setMotivoRecusa] = useState('');
+  const [filtrosAbertos, setFiltrosAbertos] = useState(false);
   const [buscaTrabalho, setBuscaTrabalho] = useState('');
   const [filtroTrabalho, setFiltroTrabalho] = useState<
     'todos' | 'publicada' | 'em_execucao' | 'concluido' | 'em_analise'
@@ -429,25 +430,34 @@ export function ClientAreaScreen({
         </TouchableOpacity>
       </View>
 
-      {/* Busca, Filtros e Seletor de Trabalhos da Empresa */}
+      {/* Busca, Filtros (Colapsável) e Seletor de Trabalhos da Empresa */}
       <View style={estilosComuns.cartao}>
-        <View style={estilosComuns.linhaEntre}>
+        <TouchableOpacity
+          style={estilosComuns.linhaEntre}
+          onPress={() => setFiltrosAbertos((a) => !a)}
+        >
           <Text style={estilosComuns.sobrelinha}>
-            TRABALHOS ({trabalhosVisiveis.length}/{trabalhos.length})
+            🔎 BUSCA E FILTROS ({trabalhosVisiveis.length}/{trabalhos.length})
           </Text>
-          {(buscaTrabalho || filtroTrabalho !== 'todos') && (
-            <TouchableOpacity
-              onPress={() => {
-                setBuscaTrabalho('');
-                setFiltroTrabalho('todos');
-              }}
-            >
-              <Text style={{ fontSize: 11.5, fontWeight: '800', color: CORES.vermelho }}>
-                Limpar filtros
-              </Text>
-            </TouchableOpacity>
-          )}
-        </View>
+          <Text style={{ fontSize: 12, fontWeight: '800', color: CORES.azulPrincipal }}>
+            {filtrosAbertos ? '▾ Fechar' : '▸ Abrir'}
+          </Text>
+        </TouchableOpacity>
+        {(buscaTrabalho || filtroTrabalho !== 'todos') && (
+          <TouchableOpacity
+            style={{ marginTop: 4 }}
+            onPress={() => {
+              setBuscaTrabalho('');
+              setFiltroTrabalho('todos');
+            }}
+          >
+            <Text style={{ fontSize: 11.5, fontWeight: '800', color: CORES.vermelho }}>
+              Limpar filtros ativos
+            </Text>
+          </TouchableOpacity>
+        )}
+        {filtrosAbertos && (
+          <View>
         <TextInput
           style={[estilosComuns.input, { marginTop: 6 }]}
           value={buscaTrabalho}
@@ -495,6 +505,8 @@ export function ClientAreaScreen({
             </TouchableOpacity>
           ))}
         </ScrollView>
+          </View>
+        )}
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 8 }}>
           {trabalhosVisiveis.map((item) => {
