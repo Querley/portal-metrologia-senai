@@ -17,6 +17,7 @@
     "android": {
       "package": "br.senai.metrologia.portal",
       "versionCode": 1,
+      "permissions": ["POST_NOTIFICATIONS"],
       "adaptiveIcon": {
         "backgroundColor": "#07304a"
       }

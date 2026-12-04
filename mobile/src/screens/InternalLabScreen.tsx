@@ -45,6 +45,11 @@ import { OrcamentosTab, type ServicoCatalogoDb } from '../components/interno/Orc
 import { SolicitacoesTab } from '../components/interno/SolicitacoesTab';
 import { obterSupabaseMobile } from '../supabase';
 import { CORES, estilosComuns } from '../theme';
+import { dispararNotificacaoLocal } from '../utils/notificacoes';
+import {
+  obterCorpoUploadAnexo,
+  type AnexoSelecionadoMobile,
+} from '../utils/selecionarDocumentos';
 
 type AbaInterna =
   | 'visao-geral'
@@ -576,6 +581,10 @@ export function InternalLabScreen({
     }
     await recarregarContexto(perfil);
     setAvisoOperacional('Trabalho retornado para a etapa selecionada.');
+    void dispararNotificacaoLocal(
+      'Etapa devolvida para revisão',
+      `Execução #${execAlvo?.solicitacao_codigo ?? ''} retornada: ${motivo.trim().slice(0, 80)}`,
+    );
     return true;
   }
 
@@ -695,6 +704,46 @@ export function InternalLabScreen({
     return `Faixa Q1–Q3: ${rec.q1 ?? '-'}h a ${rec.q3 ?? '-'}h • Mediana: ${rec.mediana ?? '-'}h (${rec.amostra ?? 0} casos)`;
   }
 
+  async function enviarMidiaCms(
+    chaveCms: string,
+    idiomaCms: string,
+    arquivo: AnexoSelecionadoMobile,
+  ): Promise<{ url: string; tipo: 'imagem' | 'video' } | null> {
+    const supabase = obterSupabaseMobile();
+    if (!supabase) return null;
+    const ehImagem = arquivo.type.startsWith('image/');
+    const ehVideo = arquivo.type.startsWith('video/');
+    const limite = ehVideo ? 80 * 1024 * 1024 : 20 * 1024 * 1024;
+    if ((!ehImagem && !ehVideo) || (arquivo.size > 0 && arquivo.size > limite)) {
+      setAvisoOperacional(
+        ehImagem || ehVideo
+          ? `O arquivo excede o limite de ${ehVideo ? 80 : 20} MB.`
+          : 'Selecione uma imagem ou vídeo compatível.',
+      );
+      return null;
+    }
+    try {
+      const ext =
+        arquivo.name.split('.').pop()?.replace(/[^a-z0-9]/gi, '').toLowerCase() ||
+        (ehVideo ? 'mp4' : 'jpg');
+      const caminho = `${chaveCms.replaceAll('.', '/')}/${idiomaCms}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+      const corpo = await obterCorpoUploadAnexo(arquivo);
+      const { error } = await supabase.storage
+        .from('conteudo-publico')
+        .upload(caminho, corpo, { contentType: arquivo.type || 'application/octet-stream', upsert: false });
+      if (error) {
+        setAvisoOperacional(error.message || 'Não foi possível enviar a mídia.');
+        return null;
+      }
+      const { data } = supabase.storage.from('conteudo-publico').getPublicUrl(caminho);
+      setAvisoOperacional('Mídia enviada! Salve o rascunho para vincular à versão.');
+      return { url: data.publicUrl, tipo: ehVideo ? 'video' : 'imagem' };
+    } catch {
+      setAvisoOperacional('Falha ao enviar mídia para o storage.');
+      return null;
+    }
+  }
+
   async function salvarRascunhoCms(payload: {
     chave: string;
     tipo: string;
@@ -743,6 +792,12 @@ export function InternalLabScreen({
     }
     await recarregarContexto(perfil);
     setAvisoOperacional('Ação de conteúdo concluída!');
+    if (acao === 'publicar') {
+      void dispararNotificacaoLocal(
+        'Conteúdo público atualizado',
+        'Nova versão do portal público publicada com sucesso.',
+      );
+    }
   }
 
   async function enviarMensagemInternaParaCliente() {
@@ -990,6 +1045,7 @@ export function InternalLabScreen({
               conteudos={versoesCmsDb}
               aoSalvarRascunho={salvarRascunhoCms}
               aoExecutarAcao={executarAcaoCms}
+              aoEnviarMidia={enviarMidiaCms}
             />
           )}
 

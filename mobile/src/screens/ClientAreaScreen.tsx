@@ -34,6 +34,7 @@ import {
 import { necessidadesCliente } from '@lib/solicitacao';
 import { obterSupabaseMobile } from '../supabase';
 import { CORES, estilosComuns } from '../theme';
+import { dispararNotificacaoLocal } from '../utils/notificacoes';
 import {
   obterCorpoUploadAnexo,
   selecionarDocumentosMobile,
@@ -95,6 +96,13 @@ export function ClientAreaScreen({
       const lista = data as SolicitacaoCliente[];
       setTrabalhos(lista);
       setSelecionadoId((atual) => (lista.some((t) => t.id === atual) ? atual : lista[0].id));
+      const publicadas = lista.filter((t) => podeAceitarPreProposta(t.pre_proposta?.estado));
+      if (publicadas.length > 0) {
+        void dispararNotificacaoLocal(
+          'Pré-proposta disponível',
+          `Você tem ${publicadas.length} pré-proposta(s) aguardando aceite no Portal SENAI.`,
+        );
+      }
     }
   }, []);
 

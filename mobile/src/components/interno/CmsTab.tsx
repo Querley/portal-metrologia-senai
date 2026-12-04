@@ -4,6 +4,8 @@ import { correspondeBusca } from '@lib/busca-e-filtros';
 import { idiomasPublicos, rotulosIdiomaPublico, type IdiomaPublico } from '@lib/idioma-publico';
 import { CORES, estilosComuns } from '../../theme';
 import { resolverUrlMidia } from '../../utils/midiaUrl';
+import type { AnexoSelecionadoMobile } from '../../utils/selecionarDocumentos';
+import { selecionarMidiaCmsMobile } from '../../utils/selecionarMidiaCms';
 import { VideoAutoPlayMudo } from '../VideoPlayerMidia';
 
 export type CorpoCms = {
@@ -81,6 +83,7 @@ export function CmsTab({
   conteudos,
   aoSalvarRascunho,
   aoExecutarAcao,
+  aoEnviarMidia,
 }: {
   conteudos: ConteudoCms[];
   aoSalvarRascunho: (payload: {
@@ -95,6 +98,11 @@ export function CmsTab({
     acao: 'enviar' | 'aprovar' | 'devolver' | 'publicar',
     justificativa?: string,
   ) => Promise<void>;
+  aoEnviarMidia?: (
+    chave: string,
+    idioma: IdiomaPublico,
+    arquivo: AnexoSelecionadoMobile,
+  ) => Promise<{ url: string; tipo: 'imagem' | 'video' } | null>;
 }) {
   const [idioma, setIdioma] = useState<IdiomaPublico>('pt-BR');
   const [selecionadoId, setSelecionadoId] = useState('');
@@ -107,6 +115,7 @@ export function CmsTab({
   const [midiaTipo, setMidiaTipo] = useState<'imagem' | 'video'>('imagem');
   const [midiaAlt, setMidiaAlt] = useState('');
   const [justificativa, setJustificativa] = useState('');
+  const [enviandoMidia, setEnviandoMidia] = useState(false);
   const [busca, setBusca] = useState('');
   const [filtro, setFiltro] = useState<'todos' | 'publicado' | 'pendentes' | 'incompletos'>('todos');
 
@@ -160,6 +169,22 @@ export function CmsTab({
   function trocarIdioma(cod: IdiomaPublico) {
     if (selecionado) carregarCampos(selecionado, cod);
     else setIdioma(cod);
+  }
+
+  async function escolherEEnviarMidia() {
+    if (!aoEnviarMidia || !chave.trim() || enviandoMidia) return;
+    const arquivo = await selecionarMidiaCmsMobile();
+    if (!arquivo) return;
+    setEnviandoMidia(true);
+    try {
+      const resultado = await aoEnviarMidia(chave.trim(), idioma, arquivo);
+      if (resultado) {
+        setMidiaUrl(resultado.url);
+        setMidiaTipo(resultado.tipo);
+      }
+    } finally {
+      setEnviandoMidia(false);
+    }
   }
 
   async function salvarRascunho() {
@@ -322,7 +347,18 @@ export function CmsTab({
             onChangeText={setTexto}
           />
 
-          <Text style={estilosComuns.rotuloCampo}>URL da mídia (imagem ou vídeo)</Text>
+          <Text style={estilosComuns.rotuloCampo}>Mídia desta seção (imagem até 20 MB ou vídeo até 80 MB)</Text>
+          {aoEnviarMidia && (
+            <TouchableOpacity
+              style={[estilosComuns.botaoSecundario, { marginTop: 6, marginBottom: 6 }]}
+              disabled={enviandoMidia}
+              onPress={() => void escolherEEnviarMidia()}
+            >
+              <Text style={estilosComuns.textoBotaoSecundario}>
+                {enviandoMidia ? 'Enviando mídia...' : '📤 Enviar imagem ou vídeo'}
+              </Text>
+            </TouchableOpacity>
+          )}
           <TextInput
             style={estilosComuns.input}
             value={midiaUrl}
