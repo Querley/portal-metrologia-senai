@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useEffect, useRef } from 'react';
+import React, { createContext, forwardRef, useContext, useEffect, useImperativeHandle, useRef } from 'react';
 
 type EstiloRN = Record<string, unknown>;
 export type StyleProp<T = EstiloRN> =
@@ -137,14 +137,34 @@ function processarChildrenTexto(children: React.ReactNode): React.ReactNode {
 export function View({
   style,
   nativeID,
+  onLayout,
   children,
 }: {
   style?: StyleProp;
   nativeID?: string;
+  onLayout?: (e: { nativeEvent: { layout: { x: number; y: number; width: number; height: number } } }) => void;
   children?: React.ReactNode;
 }) {
+  const divRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const el = divRef.current;
+    if (!el || !onLayout) return;
+    onLayout({
+      nativeEvent: {
+        layout: {
+          x: el.offsetLeft,
+          y: el.offsetTop,
+          width: el.offsetWidth,
+          height: el.offsetHeight,
+        },
+      },
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   return (
     <div
+      ref={divRef}
       id={nativeID}
       style={{
         display: 'flex',
@@ -342,20 +362,38 @@ export function TouchableOpacity({
   );
 }
 
-export function ScrollView({
-  style,
-  contentContainerStyle,
-  horizontal,
-  children,
-}: {
-  style?: StyleProp;
-  contentContainerStyle?: StyleProp;
-  horizontal?: boolean;
-  showsHorizontalScrollIndicator?: boolean;
-  children?: React.ReactNode;
-}) {
+export const ScrollView = forwardRef<
+  { scrollTo: (opts: { x?: number; y?: number; animated?: boolean }) => void },
+  {
+    style?: StyleProp;
+    contentContainerStyle?: StyleProp;
+    horizontal?: boolean;
+    showsHorizontalScrollIndicator?: boolean;
+    children?: React.ReactNode;
+  }
+>(function ScrollView(
+  {
+    style,
+    contentContainerStyle,
+    horizontal,
+    children,
+  },
+  ref,
+) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const qtdFilhos = React.Children.count(children);
+
+  useImperativeHandle(ref, () => ({
+    scrollTo: (opts) => {
+      const el = containerRef.current;
+      if (!el) return;
+      el.scrollTo({
+        left: opts.x ?? 0,
+        top: opts.y ?? 0,
+        behavior: opts.animated === false ? 'auto' : 'smooth',
+      });
+    },
+  }));
 
   useEffect(() => {
     const el = containerRef.current;
@@ -396,7 +434,7 @@ export function ScrollView({
       </div>
     </div>
   );
-}
+});
 
 export function Image({
   source,

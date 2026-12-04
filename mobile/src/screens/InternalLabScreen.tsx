@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Linking,
   Modal,
@@ -31,6 +31,11 @@ import { sanitizarParaIa } from '@lib/seguranca-ia';
 import { servicosOficiais } from '@lib/servicos';
 import type { SolicitacaoParaPreProposta } from '@lib/solicitacoes-persistentes';
 import { BarraLateralMobile } from '../components/BarraLateralMobile';
+import {
+  AdminTab,
+  type ClienteAdmin,
+  type UsuarioInternoAdmin,
+} from '../components/interno/AdminTab';
 import { CmsTab, type ConteudoCms, type CorpoCms } from '../components/interno/CmsTab';
 import { ConhecimentoTab } from '../components/interno/ConhecimentoTab';
 import {
@@ -60,6 +65,7 @@ type AbaInterna =
   | 'conhecimento'
   | 'mensagens'
   | 'cms'
+  | 'admin'
   | 'chatbot-ia';
 
 export function InternalLabScreen({
@@ -88,6 +94,9 @@ export function InternalLabScreen({
   const [custosDb, setCustosDb] = useState<CustoEquipamentoDb[]>([]);
   const [responsaveisDb, setResponsaveisDb] = useState<ResponsavelDb[]>([]);
   const [versoesCmsDb, setVersoesCmsDb] = useState<ConteudoCms[]>([]);
+  const [usuariosAdminDb, setUsuariosAdminDb] = useState<UsuarioInternoAdmin[]>([]);
+  const [clientesAdminDb, setClientesAdminDb] = useState<ClienteAdmin[]>([]);
+  const scrollViewRef = useRef<ScrollView>(null);
 
   // Filtros e seleções entre abas
   const [filtroSolicitacoesInicial, setFiltroSolicitacoesInicial] = useState('todos');
@@ -132,7 +141,7 @@ export function InternalLabScreen({
         }
 
         if (supabase) {
-          const [resSrv, resEq, resCustos, resResp, resCms] = await Promise.all([
+          const [resSrv, resEq, resCustos, resResp, resCms, resUsrAdmin, resPainelAdmin] = await Promise.all([
             supabase.from('servicos_catalogo').select('id,slug,ativo').eq('ativo', true).order('slug'),
             supabase.from('equipamentos').select('id,codigo,nome,ativo').order('nome'),
             podeConsultarCustos(perfilAlvo)
@@ -147,6 +156,12 @@ export function InternalLabScreen({
               : Promise.resolve({ data: [], error: null }),
             perfilAlvo === 'administrador'
               ? supabase.rpc('listar_cms_demonstrativo')
+              : Promise.resolve({ data: [], error: null }),
+            perfilAlvo === 'administrador'
+              ? supabase.rpc('listar_usuarios_internos_demonstrativos')
+              : Promise.resolve({ data: [], error: null }),
+            perfilAlvo === 'administrador'
+              ? supabase.rpc('listar_painel_administrativo_demonstrativo')
               : Promise.resolve({ data: [], error: null }),
           ]);
 
@@ -164,6 +179,23 @@ export function InternalLabScreen({
           }
           if (!resCms.error && Array.isArray(resCms.data)) {
             setVersoesCmsDb(resCms.data as ConteudoCms[]);
+          }
+          if (!resUsrAdmin.error && Array.isArray(resUsrAdmin.data)) {
+            setUsuariosAdminDb(resUsrAdmin.data as UsuarioInternoAdmin[]);
+          }
+          if (!resPainelAdmin.error && resPainelAdmin.data && typeof resPainelAdmin.data === 'object') {
+            const p = resPainelAdmin.data as { funcionarios?: UsuarioInternoAdmin[]; clientes?: ClienteAdmin[] };
+            if (Array.isArray(p.funcionarios)) {
+              setUsuariosAdminDb((atual) =>
+                atual.map((u) => {
+                  const stat = p.funcionarios?.find((f) => f.usuario_id === u.usuario_id);
+                  return stat ? { ...u, ...stat } : u;
+                }),
+              );
+            }
+            if (Array.isArray(p.clientes)) {
+              setClientesAdminDb(p.clientes);
+            }
           }
         }
       } finally {
@@ -822,6 +854,88 @@ export function InternalLabScreen({
     setAvisoOperacional('Mensagem enviada ao cliente!');
   }
 
+  async function alterarPerfilAdmin(usuarioId: string, novoPerfil: PerfilInterno) {
+    const supabase = obterSupabaseMobile();
+    if (!supabase) return;
+    const { error } = await supabase.rpc('alterar_perfil_interno_demonstrativo', {
+      alvo: usuarioId,
+      novo_perfil: novoPerfil,
+    });
+    if (error) {
+      setAvisoOperacional(error.message || 'Não foi possível alterar a função.');
+      return;
+    }
+    await recarregarContexto(perfil);
+    setAvisoOperacional('Função atualizada e registrada na auditoria!');
+  }
+
+  async function alterarBloqueioClienteAdmin(empresaId: string, bloquear: boolean, motivo: string | null) {
+    const supabase = obterSupabaseMobile();
+    if (!supabase) return;
+    const { error } = await supabase.rpc('alterar_bloqueio_empresa_demonstrativa', {
+      empresa: empresaId,
+      bloquear,
+      motivo,
+    });
+    if (error) {
+      setAvisoOperacional(error.message || 'Não foi possível alterar o bloqueio.');
+      return;
+    }
+    await recarregarContexto(perfil);
+    setAvisoOperacional(bloquear ? 'Empresa bloqueada!' : 'Empresa desbloqueada!');
+  }
+
+  async function convidarUsuarioAdmin(payload: {
+    nome: string;
+    email: string;
+    tipo: 'equipe' | 'cliente';
+    empresa: string;
+    cnpj: string;
+    cargo: string;
+  }): Promise<boolean> {
+    const supabase = obterSupabaseMobile();
+    if (!supabase) return false;
+    const { data, error } = await supabase.functions.invoke('gerenciar-usuarios', { body: payload });
+    if (error || (data as { erro?: string } | null)?.erro) {
+      setAvisoOperacional((data as { erro?: string } | null)?.erro || error?.message || 'Erro ao convidar usuário.');
+      return false;
+    }
+    await recarregarContexto(perfil);
+    setAvisoOperacional((data as { mensagem?: string } | null)?.mensagem || 'Convite enviado!');
+    return true;
+  }
+
+  async function atualizarClienteAdmin(payload: {
+    empresa_id: string;
+    empresa: string;
+    cnpj: string;
+    contatos: Array<{ usuario_id: string; nome: string; email: string; cargo: string }>;
+  }): Promise<boolean> {
+    const supabase = obterSupabaseMobile();
+    if (!supabase) return false;
+    for (const ct of payload.contatos) {
+      const { data, error } = await supabase.functions.invoke('gerenciar-usuarios', {
+        body: {
+          acao: 'atualizar_cliente',
+          empresa_id: payload.empresa_id,
+          empresa: payload.empresa.trim(),
+          cnpj: payload.cnpj.trim(),
+          usuario_id: ct.usuario_id,
+          nome: ct.nome.trim(),
+          email: ct.email.trim().toLowerCase(),
+          cargo: ct.cargo.trim(),
+        },
+      });
+      if (error || (data as { erro?: string } | null)?.erro) {
+        setAvisoOperacional((data as { erro?: string } | null)?.erro || error?.message || 'Erro ao atualizar cliente.');
+        return false;
+      }
+    }
+    await recarregarContexto(perfil);
+    setAvisoOperacional('Empresa e contatos atualizados!');
+    return true;
+  }
+
   return (
     <View style={estilosComuns.container}>
       <View style={styles.topoInterno}>
@@ -888,12 +1002,15 @@ export function InternalLabScreen({
             ? [{ id: 'custos', icone: '🏷️', rotuloCurto: 'Custos', rotuloCompleto: 'Custos por Máquina' }]
             : []),
           ...(podeCms
-            ? [{ id: 'cms', icone: '📝', rotuloCurto: 'CMS', rotuloCompleto: 'Conteúdo Público' }]
+            ? [
+                { id: 'cms', icone: '📝', rotuloCurto: 'CMS', rotuloCompleto: 'Conteúdo Público' },
+                { id: 'admin', icone: '👑', rotuloCurto: 'Admin', rotuloCompleto: 'Gestão Administrativa' },
+              ]
             : []),
           { id: 'chatbot-ia', icone: '🤖', rotuloCurto: 'Chatbot', rotuloCompleto: 'Chatbot IA' },
         ]}
       >
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={estilosComuns.conteudoScroll}>
+        <ScrollView ref={scrollViewRef} style={{ flex: 1 }} contentContainerStyle={estilosComuns.conteudoScroll}>
           {aba === 'visao-geral' && (
             <View>
               <View style={estilosComuns.card}>
@@ -1028,6 +1145,7 @@ export function InternalLabScreen({
               aoCriarLicao={criarLicao}
               aoFormalizarLicao={formalizarLicao}
               aoConsultarRecomendacao={consultarRecomendacao}
+              aoRolarParaLista={(y) => scrollViewRef.current?.scrollTo({ y, animated: true })}
             />
           )}
 
@@ -1048,6 +1166,17 @@ export function InternalLabScreen({
               conteudos={versoesCmsDb}
               aoPublicarDireto={publicarDiretoCms}
               aoEnviarMidia={enviarMidiaCms}
+            />
+          )}
+
+          {aba === 'admin' && podeCms && (
+            <AdminTab
+              usuarios={usuariosAdminDb}
+              clientes={clientesAdminDb}
+              aoAlterarPerfil={alterarPerfilAdmin}
+              aoAlterarBloqueio={alterarBloqueioClienteAdmin}
+              aoConvidarUsuario={convidarUsuarioAdmin}
+              aoAtualizarCliente={atualizarClienteAdmin}
             />
           )}
 

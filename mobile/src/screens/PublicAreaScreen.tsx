@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Modal,
   ScrollView,
@@ -105,6 +105,28 @@ type AbaPublica = 'inicio' | 'catalogo' | 'solicitar' | 'chatbot';
 export function PublicAreaScreen({ aoIrParaLogin }: { aoIrParaLogin: () => void }) {
   const [idioma, setIdioma] = useState<IdiomaPublico>('pt-BR');
   const [aba, setAba] = useState<AbaPublica>('inicio');
+  const [conteudosCms, setConteudosCms] = useState<
+    Record<string, { titulo?: string; corpo?: { texto?: string; midia_url?: string; midia_tipo?: 'imagem' | 'video'; midia_alt?: string } }>
+  >({});
+
+  useEffect(() => {
+    let ativo = true;
+    const supabase = obterSupabaseMobile();
+    if (!supabase) return () => { ativo = false; };
+    void supabase
+      .rpc('listar_conteudos_publicados', { idioma_desejado: idioma })
+      .then(({ data, error }) => {
+        if (!ativo || error || !Array.isArray(data)) return;
+        const mapa: Record<string, { titulo?: string; corpo?: { texto?: string; midia_url?: string; midia_tipo?: 'imagem' | 'video'; midia_alt?: string } }> = {};
+        for (const item of data as Array<{ chave: string; titulo?: string; corpo?: { texto?: string; midia_url?: string; midia_tipo?: 'imagem' | 'video'; midia_alt?: string } }>) {
+          if (item?.chave) mapa[item.chave] = item;
+        }
+        setConteudosCms(mapa);
+      });
+    return () => {
+      ativo = false;
+    };
+  }, [idioma]);
   const [setorAtivo, setSetorAtivo] = useState(setoresIndustria[0].slug);
   const [equipamentoDetalhe, setEquipamentoDetalhe] = useState<EquipamentoPublico | null>(null);
 
@@ -275,12 +297,13 @@ export function PublicAreaScreen({ aoIrParaLogin }: { aoIrParaLogin: () => void 
             <View style={styles.heroCard}>
               <Text style={styles.heroSobrelinha}>{t('METROLOGIA QUE GERA CONHECIMENTO')}</Text>
               <Text style={styles.heroTitulo}>
-                {t('Precisão para medir.')} {t('Inteligência para evoluir.')}
+                {conteudosCms['inicio.hero']?.titulo ?? `${t('Precisão para medir.')} ${t('Inteligência para evoluir.')}`}
               </Text>
               <Text style={styles.heroSubtitulo}>
-                {t(
-                  'Serviços de metrologia avançada com propostas transparentes, acompanhamento digital e conhecimento acumulado a cada projeto.',
-                )}
+                {conteudosCms['inicio.hero']?.corpo?.texto ??
+                  t(
+                    'Serviços de metrologia avançada com propostas transparentes, acompanhamento digital e conhecimento acumulado a cada projeto.',
+                  )}
               </Text>
               <View style={styles.selosRow}>
                 <View style={styles.seloItem}>
@@ -316,10 +339,10 @@ export function PublicAreaScreen({ aoIrParaLogin }: { aoIrParaLogin: () => void 
                 <MidiaLockedMobile
                   idioma={idioma}
                   midia={{
-                    tipo: 'video',
-                    src: '/videos/centro-metrologia-apresentacao.mp4',
+                    tipo: conteudosCms['inicio.hero']?.corpo?.midia_tipo ?? 'video',
+                    src: conteudosCms['inicio.hero']?.corpo?.midia_url || '/videos/centro-metrologia-apresentacao.mp4',
                     poster: '/imagens/laboratorio-centro-excelencia.jpeg',
-                    alt: 'Apresentação em vídeo do Centro de Excelência em Metrologia SENAI ZEISS',
+                    alt: conteudosCms['inicio.hero']?.corpo?.midia_alt || 'Apresentação em vídeo do Centro de Excelência em Metrologia SENAI ZEISS',
                     legenda: 'Centro de Excelência em Metrologia SENAI ZEISS',
                   }}
                 />
@@ -330,8 +353,14 @@ export function PublicAreaScreen({ aoIrParaLogin }: { aoIrParaLogin: () => void 
             <View style={estilosComuns.cartao}>
               <Text style={estilosComuns.sobrelinha}>{t('ESTRUTURA REAL')}</Text>
               <Text style={estilosComuns.tituloSecao}>
-                {t('Um centro de excelência preparado para medir o que importa.')}
+                {conteudosCms['inicio.estrutura']?.titulo ??
+                  t('Um centro de excelência preparado para medir o que importa.')}
               </Text>
+              {conteudosCms['inicio.estrutura']?.corpo?.texto ? (
+                <Text style={{ fontSize: 13, color: CORES.textoSecundario, marginTop: 4 }}>
+                  {conteudosCms['inicio.estrutura'].corpo.texto}
+                </Text>
+              ) : null}
               <CarrosselMidiaMobile midias={MIDIAS_LABORATORIO} idioma={idioma} />
               <TouchableOpacity
                 style={{ marginTop: 6 }}

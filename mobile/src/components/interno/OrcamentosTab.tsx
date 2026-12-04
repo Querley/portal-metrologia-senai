@@ -290,22 +290,28 @@ export function OrcamentosTab({
         {[
           {
             rotulo: 'Rascunho / Devolv.',
-            valor: contexto.orcamentos.filter((o) => o.estado === 'rascunho' || o.estado === 'devolvida').length,
+            valor: contexto.orcamentos.filter((o) => {
+              const e = (o.estado ?? '').trim().toLowerCase();
+              return e === 'rascunho' || e === 'devolvida';
+            }).length,
             filtro: 'rascunho_devolvida',
           },
           {
             rotulo: 'Em validação',
-            valor: contexto.orcamentos.filter((o) => o.estado === 'em_validacao').length,
+            valor: contexto.orcamentos.filter((o) => (o.estado ?? '').trim().toLowerCase() === 'em_validacao').length,
             filtro: 'em_validacao',
           },
           {
             rotulo: 'Aprov. / Publicadas',
-            valor: contexto.orcamentos.filter((o) => o.estado === 'aprovada' || o.estado === 'publicada').length,
+            valor: contexto.orcamentos.filter((o) => {
+              const e = (o.estado ?? '').trim().toLowerCase();
+              return e === 'aprovada' || e === 'publicada';
+            }).length,
             filtro: 'aprovada_publicada',
           },
           {
             rotulo: 'Aceitas',
-            valor: contexto.orcamentos.filter((o) => o.estado === 'aceita').length,
+            valor: contexto.orcamentos.filter((o) => (o.estado ?? '').trim().toLowerCase() === 'aceita').length,
             filtro: 'aceita',
           },
         ].map((k) => (
@@ -767,6 +773,7 @@ export function OrcamentosTab({
         )}
       </View>
 
+      <View key={`lista-${filtroEstado}-${filtroMaquina}-${ordenacao}-${busca}`}>
       {orcamentosVisiveis.length === 0 ? (
         <View style={estilosComuns.card}>
           <Text style={styles.textoVazio}>Nenhuma pré-proposta encontrada para este filtro.</Text>
@@ -783,15 +790,14 @@ export function OrcamentosTab({
             </TouchableOpacity>
           )}
         </View>
-      ) : null}
-
-      {orcamentosVisiveis.map((orc) => {
+      ) : (
+        orcamentosVisiveis.map((orc, idx) => {
         const decidindo = decisaoAbertaId === orc.versao_id;
         const execucaoExistente = contexto.execucoes.find(
           (e) => e.solicitacao_codigo === orc.solicitacao_codigo,
         );
         return (
-          <View key={orc.versao_id} style={estilosComuns.card}>
+          <View key={`${orc.versao_id}-${idx}`} style={estilosComuns.card}>
             <View style={estilosComuns.linhaEntre}>
               <Text style={estilosComuns.badge}>
                 #{orc.solicitacao_codigo} • V{orc.numero}
@@ -948,7 +954,9 @@ export function OrcamentosTab({
             )}
           </View>
         );
-      })}
+      })
+      )}
+      </View>
     </View>
   );
 }

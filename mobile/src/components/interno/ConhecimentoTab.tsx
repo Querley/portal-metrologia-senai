@@ -20,11 +20,15 @@ function MiniPizzaConhecimento({
   centroValor,
   centroRotulo,
   fatias,
+  colapsado = false,
+  aoAlternarColapso,
 }: {
   titulo: string;
   centroValor: string;
   centroRotulo: string;
   fatias: Array<{ rotulo: string; valor: number; cor: string; aoTocar: () => void }>;
+  colapsado?: boolean;
+  aoAlternarColapso?: () => void;
 }) {
   const total = fatias.reduce((acc, f) => acc + f.valor, 0);
   const raio = 36;
@@ -33,7 +37,19 @@ function MiniPizzaConhecimento({
 
   return (
     <View style={estilosComuns.card}>
-      <Text style={estilosComuns.tituloSecao}>{titulo}</Text>
+      <TouchableOpacity
+        style={estilosComuns.linhaEntre}
+        disabled={!aoAlternarColapso}
+        onPress={aoAlternarColapso}
+      >
+        <Text style={[estilosComuns.tituloSecao, { flex: 1 }]}>{titulo}</Text>
+        {aoAlternarColapso && (
+          <Text style={{ fontSize: 11.5, fontWeight: '800', color: CORES.azulPrincipal }}>
+            {colapsado ? '▸ Abrir' : '▾ Ocultar'}
+          </Text>
+        )}
+      </TouchableOpacity>
+      {!colapsado && (
       <View style={styles.linhaPizza}>
         {typeof document !== 'undefined' ? (
           <View style={styles.svgContainer}>
@@ -99,6 +115,7 @@ function MiniPizzaConhecimento({
           })}
         </View>
       </View>
+      )}
     </View>
   );
 }
@@ -110,6 +127,7 @@ export function ConhecimentoTab({
   aoCriarLicao,
   aoFormalizarLicao,
   aoConsultarRecomendacao,
+  aoRolarParaLista,
 }: {
   contexto: ContextoOperacionalLaboratorio;
   perfil: PerfilInterno;
@@ -117,7 +135,17 @@ export function ConhecimentoTab({
   aoCriarLicao: (execucaoId: string, resumo: string, assuntos: string[]) => Promise<boolean>;
   aoFormalizarLicao: (licaoId: string) => Promise<void>;
   aoConsultarRecomendacao: (servicoId: string, quantidade: number) => Promise<string>;
+  aoRolarParaLista?: (y: number) => void;
 }) {
+  const [listaY, setListaY] = useState(0);
+  const [secoesAbertas, setSecoesAbertas] = useState<Record<string, boolean>>({
+    assertividade: true,
+    cobertura: true,
+    esforco: true,
+    temas: true,
+  });
+  const alternarSecao = (chave: string) =>
+    setSecoesAbertas((atual) => ({ ...atual, [chave]: !atual[chave] }));
   const [filtrosAbertos, setFiltrosAbertos] = useState(false);
   const [busca, setBusca] = useState('');
   const [filtro, setFiltro] = useState<'todos' | 'sem_licao' | 'em_validacao' | 'formalizada' | 'assertivo'>('todos');
@@ -305,7 +333,10 @@ export function ConhecimentoTab({
               styles.cardKpi,
               filtro === k.id && { borderColor: CORES.azulPrincipal, borderWidth: 2 },
             ]}
-            onPress={() => setFiltro((atual) => (atual === k.id ? 'todos' : k.id))}
+            onPress={() => {
+              setFiltro((atual) => (atual === k.id ? 'todos' : k.id));
+              if (listaY > 0) aoRolarParaLista?.(listaY);
+            }}
           >
             <Text style={styles.kpiValor}>{k.valor}</Text>
             <Text style={styles.kpiRotulo}>{k.rotulo}</Text>
@@ -336,14 +367,16 @@ export function ConhecimentoTab({
         </View>
       </View>
 
-      {/* Painéis Visuais BI de Lições e Assertividade */}
+      {/* Painéis Visuais BI de Lições e Assertividade (Colapsáveis) */}
       <MiniPizzaConhecimento
         titulo="Assertividade das Estimativas (Q1–Q3)"
         centroValor={`${assertividadePct}%`}
         centroRotulo="assertivo"
+        colapsado={!secoesAbertas.assertividade}
+        aoAlternarColapso={() => alternarSecao('assertividade')}
         fatias={[
-          { rotulo: 'Dentro da faixa', valor: assertivos, cor: '#059669', aoTocar: () => setFiltro('assertivo') },
-          { rotulo: 'Com desvio', valor: comDesvio, cor: '#DC2626', aoTocar: () => setFiltro('todos') },
+          { rotulo: 'Dentro da faixa', valor: assertivos, cor: '#059669', aoTocar: () => { setFiltro('assertivo'); if (listaY > 0) aoRolarParaLista?.(listaY); } },
+          { rotulo: 'Com desvio', valor: comDesvio, cor: '#DC2626', aoTocar: () => { setFiltro('todos'); if (listaY > 0) aoRolarParaLista?.(listaY); } },
         ]}
       />
 
@@ -351,18 +384,33 @@ export function ConhecimentoTab({
         titulo="Cobertura de Lições Aprendidas"
         centroValor={String(formalizadas)}
         centroRotulo="formaliz."
+        colapsado={!secoesAbertas.cobertura}
+        aoAlternarColapso={() => alternarSecao('cobertura')}
         fatias={[
-          { rotulo: 'Formalizadas', valor: formalizadas, cor: '#0284C7', aoTocar: () => setFiltro('formalizada') },
-          { rotulo: 'Em validação', valor: emValidacao, cor: '#7C3AED', aoTocar: () => setFiltro('em_validacao') },
-          { rotulo: 'Sem lição', valor: semLicao, cor: '#F59E0B', aoTocar: () => setFiltro('sem_licao') },
+          { rotulo: 'Formalizadas', valor: formalizadas, cor: '#0284C7', aoTocar: () => { setFiltro('formalizada'); if (listaY > 0) aoRolarParaLista?.(listaY); } },
+          { rotulo: 'Em validação', valor: emValidacao, cor: '#7C3AED', aoTocar: () => { setFiltro('em_validacao'); if (listaY > 0) aoRolarParaLista?.(listaY); } },
+          { rotulo: 'Sem lição', valor: semLicao, cor: '#F59E0B', aoTocar: () => { setFiltro('sem_licao'); if (listaY > 0) aoRolarParaLista?.(listaY); } },
         ]}
       />
 
       {/* Gráfico de Barras Duplas: Horas Estimadas vs Realizadas com Dropdown */}
       {comparativoHoras.length > 0 && (
         <View style={estilosComuns.card}>
-          <View style={estilosComuns.linhaEntre}>
+          <TouchableOpacity style={estilosComuns.linhaEntre} onPress={() => alternarSecao('esforco')}>
             <Text style={[estilosComuns.tituloSecao, { flex: 1 }]}>Esforço: Estimado × Realizado</Text>
+            <Text style={{ fontSize: 11.5, fontWeight: '800', color: CORES.azulPrincipal }}>
+              {secoesAbertas.esforco ? '▾ Ocultar' : '▸ Abrir'}
+            </Text>
+          </TouchableOpacity>
+
+          {secoesAbertas.esforco && (
+          <View>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
+            <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+              <Text style={styles.legendaMini}>🟦 Estimado</Text>
+              <Text style={styles.legendaMini}>🟩 No prazo</Text>
+              <Text style={styles.legendaMini}>🟥 Acima</Text>
+            </View>
             <TouchableOpacity
               style={styles.dropdownBtn}
               onPress={() => setDropdownHorasAberto((a) => !a)}
@@ -395,11 +443,6 @@ export function ConhecimentoTab({
             </View>
           )}
 
-          <View style={{ flexDirection: 'row', gap: 12, marginTop: 6, marginBottom: 8 }}>
-            <Text style={styles.legendaMini}>🟦 Estimado</Text>
-            <Text style={styles.legendaMini}>🟩 No prazo</Text>
-            <Text style={styles.legendaMini}>🟥 Acima</Text>
-          </View>
           <View style={styles.areaColunas}>
             {comparativoHoras.map((ind) => {
               const est = Number(ind.horas_estimadas ?? 0);
@@ -423,13 +466,21 @@ export function ConhecimentoTab({
               );
             })}
           </View>
+          </View>
+          )}
         </View>
       )}
 
       {/* Ranking de Temas / Causas mais recorrentes */}
       {topAssuntos.length > 0 && (
         <View style={estilosComuns.card}>
-          <Text style={estilosComuns.tituloSecao}>Temas Mais Recorrentes</Text>
+          <TouchableOpacity style={estilosComuns.linhaEntre} onPress={() => alternarSecao('temas')}>
+            <Text style={[estilosComuns.tituloSecao, { flex: 1 }]}>Temas Mais Recorrentes</Text>
+            <Text style={{ fontSize: 11.5, fontWeight: '800', color: CORES.azulPrincipal }}>
+              {secoesAbertas.temas ? '▾ Ocultar' : '▸ Abrir'}
+            </Text>
+          </TouchableOpacity>
+          {secoesAbertas.temas && (
           <View style={{ marginTop: 8, gap: 8 }}>
             {topAssuntos.map(([tag, qtd], idx) => (
               <View key={tag}>
@@ -450,6 +501,7 @@ export function ConhecimentoTab({
               </View>
             ))}
           </View>
+          )}
         </View>
       )}
 
@@ -519,8 +571,11 @@ export function ConhecimentoTab({
         )}
       </View>
 
-      {/* Busca e Filtros (Colapsável por padrão) */}
-      <View style={estilosComuns.card}>
+      {/* Busca e Filtros (Colapsável por padrão + alvo de scroll automático) */}
+      <View
+        style={estilosComuns.card}
+        onLayout={(e) => setListaY(e.nativeEvent.layout.y)}
+      >
         <TouchableOpacity
           style={estilosComuns.linhaEntre}
           onPress={() => setFiltrosAbertos((a) => !a)}
