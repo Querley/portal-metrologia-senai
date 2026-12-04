@@ -18,11 +18,16 @@ let clienteInstancia: SupabaseClient | null = null;
 export function obterSupabaseMobile(): SupabaseClient | null {
   if (!urlSupabase || !chaveAnonima) return null;
   if (!clienteInstancia) {
+    const storagePorAba =
+      typeof window !== 'undefined' && typeof window.sessionStorage !== 'undefined'
+        ? window.sessionStorage
+        : undefined;
     clienteInstancia = createClient(urlSupabase, chaveAnonima, {
       auth: {
         persistSession: true,
         autoRefreshToken: true,
         detectSessionInUrl: false,
+        ...(storagePorAba ? { storage: storagePorAba } : {}),
       },
     });
   }
