@@ -9,12 +9,7 @@ export function obterPortalUrlBase(): string {
 
 export function resolverUrlMidia(src?: string): string | undefined {
   if (!src) return undefined;
-  if (/^https?:\/\//i.test(src) || src.startsWith('data:') || src.startsWith('blob:')) {
-    return src;
-  }
-  // No navegador web (Next.js / Expo Web), caminhos relativos funcionam diretamente
-  if (typeof window !== 'undefined' && typeof document !== 'undefined') {
-    return src;
-  }
-  return `${obterPortalUrlBase()}${src.startsWith('/') ? '' : '/'}${src}`;
+  // Na Web (Next.js SSR/CSR e Expo Web), caminhos relativos (/imagens/*, /videos/*)
+  // devem permanecer relativos para resolver sempre na origem atual sem divergência de SSR.
+  return src;
 }

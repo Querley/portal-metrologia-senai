@@ -418,7 +418,6 @@ export function Image({
     <img
       src={uri}
       alt={accessibilityLabel ?? ''}
-      loading="lazy"
       style={{
         display: 'block',
         width: '100%',
