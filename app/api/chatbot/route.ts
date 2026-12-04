@@ -95,32 +95,41 @@ export async function POST(req: Request) {
     let modeloUsado = modelos[0];
 
     for (const modelo of modelos) {
-      const resposta = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-goog-api-key': chaveGemini,
+      const controlador = new AbortController();
+      const timer = setTimeout(() => controlador.abort(), 9000);
+      try {
+        const resposta = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': chaveGemini,
+            },
+            signal: controlador.signal,
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: instrucaoSistema }] },
+              contents,
+              generationConfig: { temperature: 0.3, maxOutputTokens: 1400 },
+            }),
           },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: instrucaoSistema }] },
-            contents,
-            generationConfig: { temperature: 0.3, maxOutputTokens: 1400 },
-          }),
-        },
-      );
+        );
 
-      if (!resposta.ok) continue;
+        if (!resposta.ok) continue;
 
-      const json = (await resposta.json()) as {
-        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-      };
-      const candidato = json.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-      if (candidato) {
-        texto = candidato;
-        modeloUsado = modelo;
-        break;
+        const json = (await resposta.json()) as {
+          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+        };
+        const candidato = json.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+        if (candidato) {
+          texto = candidato;
+          modeloUsado = modelo;
+          break;
+        }
+      } catch {
+        continue;
+      } finally {
+        clearTimeout(timer);
       }
     }
 

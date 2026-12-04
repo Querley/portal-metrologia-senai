@@ -31,7 +31,7 @@ import { sanitizarParaIa } from '@lib/seguranca-ia';
 import { servicosOficiais } from '@lib/servicos';
 import type { SolicitacaoParaPreProposta } from '@lib/solicitacoes-persistentes';
 import { BarraLateralMobile } from '../components/BarraLateralMobile';
-import { CmsTab, type VersaoCmsDb } from '../components/interno/CmsTab';
+import { CmsTab, type ConteudoCms, type CorpoCms } from '../components/interno/CmsTab';
 import { ConhecimentoTab } from '../components/interno/ConhecimentoTab';
 import {
   CustosTab,
@@ -40,6 +40,7 @@ import {
 } from '../components/interno/CustosTab';
 import { ExecucoesTab, type ResponsavelDb } from '../components/interno/ExecucoesTab';
 import { GraficosVisaoMobile } from '../components/interno/GraficosVisaoMobile';
+import { MensagensTab } from '../components/interno/MensagensTab';
 import { OrcamentosTab, type ServicoCatalogoDb } from '../components/interno/OrcamentosTab';
 import { SolicitacoesTab } from '../components/interno/SolicitacoesTab';
 import { obterSupabaseMobile } from '../supabase';
@@ -81,7 +82,7 @@ export function InternalLabScreen({
   const [equipamentosDb, setEquipamentosDb] = useState<EquipamentoDb[]>([]);
   const [custosDb, setCustosDb] = useState<CustoEquipamentoDb[]>([]);
   const [responsaveisDb, setResponsaveisDb] = useState<ResponsavelDb[]>([]);
-  const [versoesCmsDb, setVersoesCmsDb] = useState<VersaoCmsDb[]>([]);
+  const [versoesCmsDb, setVersoesCmsDb] = useState<ConteudoCms[]>([]);
 
   // Filtros e seleções entre abas
   const [filtroSolicitacoesInicial, setFiltroSolicitacoesInicial] = useState('todos');
@@ -112,7 +113,7 @@ export function InternalLabScreen({
   );
 
   const exibeCustos = podeConsultarCustos(perfil);
-  const podeCms = perfil === 'validador' || perfil === 'administrador';
+  const podeCms = perfil === 'administrador';
 
   const recarregarContexto = useCallback(
     async (perfilAlvo: PerfilInterno) => {
@@ -139,7 +140,7 @@ export function InternalLabScreen({
             podeAtribuirResponsavel(perfilAlvo)
               ? supabase.rpc('listar_responsaveis_demonstrativos')
               : Promise.resolve({ data: [], error: null }),
-            perfilAlvo === 'validador' || perfilAlvo === 'administrador'
+            perfilAlvo === 'administrador'
               ? supabase.rpc('listar_cms_demonstrativo')
               : Promise.resolve({ data: [], error: null }),
           ]);
@@ -157,7 +158,7 @@ export function InternalLabScreen({
             setResponsaveisDb(resResp.data as ResponsavelDb[]);
           }
           if (!resCms.error && Array.isArray(resCms.data)) {
-            setVersoesCmsDb(resCms.data as VersaoCmsDb[]);
+            setVersoesCmsDb(resCms.data as ConteudoCms[]);
           }
         }
       } finally {
@@ -699,11 +700,11 @@ export function InternalLabScreen({
     tipo: string;
     idioma: string;
     titulo: string;
-    corpo: string;
-  }): Promise<boolean> {
+    corpo: CorpoCms;
+  }): Promise<string | boolean> {
     const supabase = obterSupabaseMobile();
     if (!supabase) return false;
-    const { error } = await supabase.rpc('salvar_versao_conteudo_demonstrativo', {
+    const { data, error } = await supabase.rpc('salvar_versao_conteudo_demonstrativo', {
       chave_conteudo: payload.chave.trim(),
       tipo_conteudo: payload.tipo.trim(),
       idioma_conteudo: payload.idioma,
@@ -716,7 +717,7 @@ export function InternalLabScreen({
     }
     await recarregarContexto(perfil);
     setAvisoOperacional('Rascunho CMS salvo!');
-    return true;
+    return data ? String(data) : true;
   }
 
   async function executarAcaoCms(
@@ -762,10 +763,6 @@ export function InternalLabScreen({
     await recarregarContexto(perfil);
     setAvisoOperacional('Mensagem enviada ao cliente!');
   }
-
-  const conversaAtiva =
-    contexto.conversas.find((c) => c.solicitacao_id === conversaSelecionadaId) ??
-    contexto.conversas[0];
 
   return (
     <View style={estilosComuns.container}>
@@ -977,81 +974,20 @@ export function InternalLabScreen({
           )}
 
           {aba === 'mensagens' && (
-            <View style={estilosComuns.card}>
-              <Text style={estilosComuns.tituloSecao}>Mensagens com Clientes</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginVertical: 10 }}>
-                {contexto.conversas.map((conv) => {
-                  const ativo = conversaAtiva?.solicitacao_id === conv.solicitacao_id;
-                  return (
-                    <TouchableOpacity
-                      key={conv.solicitacao_id}
-                      style={[estilosComuns.chip, ativo && estilosComuns.chipAtivo, { marginRight: 6 }]}
-                      onPress={() => setConversaSelecionadaId(conv.solicitacao_id)}
-                    >
-                      <Text style={[estilosComuns.chipTexto, ativo && estilosComuns.chipTextoAtivo]}>
-                        #{conv.codigo} • {conv.empresa}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
-
-              {conversaAtiva ? (
-                <View>
-                  <View style={styles.areaMensagensChat}>
-                    {conversaAtiva.mensagens.map((m) => (
-                      <View
-                        key={m.id}
-                        style={[
-                          styles.bolhaChat,
-                          m.autor_tipo === 'equipe' ? styles.bolhaUsuario : styles.bolhaAssistente,
-                        ]}
-                      >
-                        <Text style={[styles.autorBolha, m.autor_tipo === 'equipe' && { color: CORES.branco }]}>
-                          {m.autor_nome} ({m.autor_tipo})
-                        </Text>
-                        <Text style={[styles.textoBolha, m.autor_tipo === 'equipe' && { color: CORES.branco }]}>
-                          {m.conteudo}
-                        </Text>
-                        {m.anexos?.map((an) => (
-                          <TouchableOpacity
-                            key={an.id}
-                            onPress={() =>
-                              void abrirAnexoStorage('mensagens', an.caminho_storage ?? '', an.nome_original)
-                            }
-                          >
-                            <Text style={styles.fonteTag}>📎 {an.nome_original}</Text>
-                          </TouchableOpacity>
-                        ))}
-                      </View>
-                    ))}
-                  </View>
-                  <View style={styles.caixaEntradaChat}>
-                    <TextInput
-                      style={[estilosComuns.input, { flex: 1, marginTop: 0, marginBottom: 0 }]}
-                      value={textoNovaMensagemInterna}
-                      onChangeText={setTextoNovaMensagemInterna}
-                      onSubmitEditing={() => void enviarMensagemInternaParaCliente()}
-                      placeholder="Responder ao cliente..."
-                    />
-                    <TouchableOpacity
-                      style={estilosComuns.botaoPrimario}
-                      onPress={() => void enviarMensagemInternaParaCliente()}
-                    >
-                      <Text style={estilosComuns.textoBotaoPrimario}>Enviar</Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              ) : (
-                <Text style={styles.textoVazio}>Nenhuma conversa registrada.</Text>
-              )}
-            </View>
+            <MensagensTab
+              conversas={contexto.conversas}
+              conversaSelecionadaId={conversaSelecionadaId}
+              aoSelecionarConversa={setConversaSelecionadaId}
+              textoNovaMensagem={textoNovaMensagemInterna}
+              aoMudarTextoMensagem={setTextoNovaMensagemInterna}
+              aoEnviarMensagem={enviarMensagemInternaParaCliente}
+              aoAbrirAnexo={abrirAnexoStorage}
+            />
           )}
 
           {aba === 'cms' && podeCms && (
             <CmsTab
-              perfil={perfil}
-              versoes={versoesCmsDb}
+              conteudos={versoesCmsDb}
               aoSalvarRascunho={salvarRascunhoCms}
               aoExecutarAcao={executarAcaoCms}
             />

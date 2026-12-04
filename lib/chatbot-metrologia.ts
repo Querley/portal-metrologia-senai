@@ -2078,6 +2078,54 @@ function resolverUrlApiChatbot(): string | null {
   return null;
 }
 
+function compactarContextoParaIa(contexto: ContextoOperacionalLaboratorio) {
+  return {
+    perfil: contexto.perfil,
+    origemDados: contexto.origemDados,
+    atualizadoEm: contexto.atualizadoEm,
+    solicitacoes: contexto.solicitacoes.slice(0, 25).map((s) => ({
+      id: s.id,
+      codigo: s.codigo,
+      empresa: s.empresa,
+      necessidade: s.necessidade,
+      material: s.material,
+      quantidade: s.quantidade,
+      prazo_servico: s.prazo_servico,
+      status: s.status,
+      descricao: (s.descricao ?? '').slice(0, 240),
+    })),
+    anexos: contexto.anexos.slice(0, 25),
+    orcamentos: contexto.orcamentos.slice(0, 25),
+    execucoes: contexto.execucoes.slice(0, 25).map((e) => ({
+      execucao_id: e.execucao_id,
+      solicitacao_codigo: e.solicitacao_codigo,
+      empresa_nome: e.empresa_nome,
+      estado: e.estado,
+      responsavel_nome: e.responsavel_nome,
+      retrabalho: e.retrabalho,
+      aprendizado: (e.aprendizado ?? '').slice(0, 240),
+      etapas: e.etapas.map((et) => ({
+        ordem: et.ordem,
+        nome: et.nome,
+        estado: et.estado,
+        percentual: et.percentual,
+      })),
+    })),
+    indicadores: contexto.indicadores.slice(0, 25),
+    conversas: contexto.conversas.slice(0, 15).map((c) => ({
+      solicitacao_id: c.solicitacao_id,
+      codigo: c.codigo,
+      empresa: c.empresa,
+      mensagens: c.mensagens.slice(-3).map((m) => ({
+        autor_tipo: m.autor_tipo,
+        autor_nome: m.autor_nome,
+        conteudo: (m.conteudo ?? '').slice(0, 200),
+        criado_em: m.criado_em,
+      })),
+    })),
+  };
+}
+
 export async function consultarChatbotPublicoComIa(params: {
   pergunta: string;
   idioma: 'pt-BR' | 'en' | 'de';
@@ -2085,10 +2133,13 @@ export async function consultarChatbotPublicoComIa(params: {
 }): Promise<{ texto: string; fontes: string[] }> {
   const url = resolverUrlApiChatbot();
   if (url) {
+    const controlador = new AbortController();
+    const timer = setTimeout(() => controlador.abort(), 12000);
     try {
       const res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controlador.signal,
         body: JSON.stringify({
           modo: 'publico',
           idioma: params.idioma,
@@ -2103,11 +2154,13 @@ export async function consultarChatbotPublicoComIa(params: {
           fontes?: string[];
         };
         if (data.modoResposta === 'gemini' && data.texto) {
-          return { texto: data.texto, fontes: data.fontes ?? ['IA Gemini 2.5'] };
+          return { texto: data.texto, fontes: data.fontes ?? ['IA Gemini Flash'] };
         }
       }
     } catch {
       // Fallback transparente para o motor determinístico local
+    } finally {
+      clearTimeout(timer);
     }
   }
   return responderChatbotPublico(params.pergunta, params.idioma);
@@ -2120,16 +2173,19 @@ export async function consultarChatbotInternoComIa(params: {
 }): Promise<{ texto: string; fontes: string[] }> {
   const url = resolverUrlApiChatbot();
   if (url) {
+    const controlador = new AbortController();
+    const timer = setTimeout(() => controlador.abort(), 14000);
     try {
       const res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controlador.signal,
         body: JSON.stringify({
           modo: 'interno',
           idioma: 'pt-BR',
           pergunta: params.pergunta,
-          historico: params.historico.slice(-8),
-          contextoInterno: params.contexto,
+          historico: params.historico.slice(-6),
+          contextoInterno: compactarContextoParaIa(params.contexto),
         }),
       });
       if (res.ok) {
@@ -2139,11 +2195,13 @@ export async function consultarChatbotInternoComIa(params: {
           fontes?: string[];
         };
         if (data.modoResposta === 'gemini' && data.texto) {
-          return { texto: data.texto, fontes: data.fontes ?? ['IA Gemini 2.5'] };
+          return { texto: data.texto, fontes: data.fontes ?? ['IA Gemini Flash'] };
         }
       }
     } catch {
       // Fallback transparente para o motor determinístico local
+    } finally {
+      clearTimeout(timer);
     }
   }
   return responderChatbotInternoLaboratorio(params.pergunta, params.contexto);
