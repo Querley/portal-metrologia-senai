@@ -115,7 +115,7 @@ Deno.serve(async (requisicao) => {
       usuarioClienteId = existente.id;
     } else {
       const origem = requisicao.headers.get('Origin');
-      const redirectTo = origem?.startsWith('http') ? `${origem}/portal?definir=senha` : undefined;
+      const redirectTo = origem?.startsWith('http') ? `${origem}/app-mobile?definir=senha` : undefined;
       const { data: convite, error: erroConvite } = await admin.auth.admin.inviteUserByEmail(emailSol, {
         redirectTo,
         data: { nome: nomeSol, origem: 'demonstracao' },
@@ -246,7 +246,7 @@ Deno.serve(async (requisicao) => {
   if (cargo.length < 2 || cargo.length > 120) return resposta({ erro: 'Informe o cargo ou função entre 2 e 120 caracteres.' }, 400);
 
   const origem = requisicao.headers.get('Origin');
-  const redirectTo = origem?.startsWith('http') ? `${origem}/portal?definir=senha` : undefined;
+  const redirectTo = origem?.startsWith('http') ? `${origem}/app-mobile?definir=senha` : undefined;
   let usuarioId: string | null = null;
   let mensagemConvite = 'Convite enviado! O usuário definirá a senha pelo e-mail recebido.';
 

@@ -13,9 +13,31 @@ type RotaRaizMobile = 'publico' | 'login' | 'cliente' | 'interno';
 export default function App() {
   const [rota, setRota] = useState<RotaRaizMobile>('publico');
   const [sessao, setSessao] = useState<SessaoMobile | null>(null);
+  const [modoDefinirSenha, setModoDefinirSenha] = useState(false);
 
   useEffect(() => {
     void inicializarNotificacoesMobile();
+  }, []);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const href = window.location.href;
+      if (href.includes('definir=senha') || href.includes('type=recovery') || href.includes('type=invite')) {
+        setModoDefinirSenha(true);
+        setRota('login');
+      }
+    }
+    const supabase = obterSupabaseMobile();
+    if (!supabase) return;
+    const { data } = supabase.auth.onAuthStateChange((evento) => {
+      if (evento === 'PASSWORD_RECOVERY') {
+        setModoDefinirSenha(true);
+        setRota('login');
+      }
+    });
+    return () => {
+      data.subscription.unsubscribe();
+    };
   }, []);
 
   function aoAutenticar(novaSessao: SessaoMobile) {
@@ -47,7 +69,12 @@ export default function App() {
         {rota === 'login' && (
           <LoginScreen
             aoAutenticar={aoAutenticar}
-            aoVoltarPublico={() => setRota('publico')}
+            aoVoltarPublico={() => {
+              setModoDefinirSenha(false);
+              setRota('publico');
+            }}
+            modoDefinirSenhaInicial={modoDefinirSenha}
+            aoConcluirDefinicaoSenha={() => setModoDefinirSenha(false)}
           />
         )}
 

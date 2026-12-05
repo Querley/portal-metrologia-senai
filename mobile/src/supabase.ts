@@ -26,7 +26,7 @@ export function obterSupabaseMobile(): SupabaseClient | null {
       auth: {
         persistSession: true,
         autoRefreshToken: true,
-        detectSessionInUrl: false,
+        detectSessionInUrl: typeof window !== 'undefined' && typeof window.location !== 'undefined',
         ...(storagePorAba ? { storage: storagePorAba } : {}),
       },
     });

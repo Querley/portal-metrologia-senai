@@ -27,13 +27,20 @@ export type SessaoMobile =
 export function LoginScreen({
   aoAutenticar,
   aoVoltarPublico,
+  modoDefinirSenhaInicial = false,
+  aoConcluirDefinicaoSenha,
 }: {
   aoAutenticar: (sessao: SessaoMobile) => void;
   aoVoltarPublico: () => void;
+  modoDefinirSenhaInicial?: boolean;
+  aoConcluirDefinicaoSenha?: () => void;
 }) {
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
+  const [novaSenha, setNovaSenha] = useState('');
+  const [confirmarNovaSenha, setConfirmarNovaSenha] = useState('');
   const [modoRecuperacao, setModoRecuperacao] = useState(false);
+  const [modoDefinirSenha, setModoDefinirSenha] = useState(modoDefinirSenhaInicial);
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState('');
   const [aviso, setAviso] = useState('');
@@ -122,11 +129,64 @@ export function LoginScreen({
     try {
       const supabase = obterSupabaseMobile();
       if (supabase) {
-        await supabase.auth.resetPasswordForEmail(email.trim());
+        const redirectTo =
+          typeof window !== 'undefined' && window.location?.origin
+            ? `${window.location.origin}/app-mobile?definir=senha`
+            : undefined;
+        await supabase.auth.resetPasswordForEmail(
+          email.trim(),
+          redirectTo ? { redirectTo } : undefined,
+        );
       }
       setAviso(
         'Se o endereço estiver cadastrado e autorizado, um link temporário de redefinição foi enviado.',
       );
+    } finally {
+      setCarregando(false);
+    }
+  }
+
+  async function salvarNovaSenha() {
+    if (novaSenha.length < 6) {
+      setErro('A nova senha deve ter pelo menos 6 caracteres.');
+      return;
+    }
+    if (novaSenha !== confirmarNovaSenha) {
+      setErro('As senhas não conferem.');
+      return;
+    }
+    setErro('');
+    setCarregando(true);
+    try {
+      const supabase = obterSupabaseMobile();
+      if (!supabase) {
+        setErro('Configuração do Supabase ausente no aplicativo.');
+        return;
+      }
+      const { data: userRes, error } = await supabase.auth.updateUser({ password: novaSenha });
+      if (error || !userRes.user) {
+        setErro(error?.message || 'Link expirado ou inválido. Solicite um novo link.');
+        return;
+      }
+      aoConcluirDefinicaoSenha?.();
+      setModoDefinirSenha(false);
+
+      const { data: ctxCliente } = await supabase.rpc('obter_contexto_cliente');
+      if (ctxCliente && typeof ctxCliente === 'object') {
+        aoAutenticar({ tipo: 'cliente', contexto: ctxCliente as ContextoCliente });
+        return;
+      }
+      const { data: perfil } = await supabase.rpc('obter_perfil_interno_demonstrativo');
+      if (perfil && ['tecnico', 'validador', 'administrador'].includes(String(perfil))) {
+        aoAutenticar({
+          tipo: 'equipe',
+          nome: String(userRes.user.user_metadata?.nome ?? userRes.user.email ?? 'Equipe'),
+          email: userRes.user.email ?? '',
+          perfilInterno: perfil as PerfilInterno,
+        });
+        return;
+      }
+      setAviso('Senha definida com sucesso! Agora você já pode entrar.');
     } finally {
       setCarregando(false);
     }
@@ -146,12 +206,18 @@ export function LoginScreen({
         </View>
 
         <Text style={estilosComuns.tituloSecao}>
-          {modoRecuperacao ? 'Recuperar senha' : 'Entrar'}
+          {modoDefinirSenha
+            ? 'Definir nova senha'
+            : modoRecuperacao
+              ? 'Recuperar senha'
+              : 'Entrar'}
         </Text>
         <Text style={[estilosComuns.paragrafo, { marginBottom: 14 }]}>
-          {modoRecuperacao
-            ? 'Informe seu e-mail para receber o link de redefinição.'
-            : 'Acesse com seu e-mail e senha cadastrados.'}
+          {modoDefinirSenha
+            ? 'Escolha uma nova senha para acessar sua conta no portal.'
+            : modoRecuperacao
+              ? 'Informe seu e-mail para receber o link de redefinição.'
+              : 'Acesse com seu e-mail e senha cadastrados.'}
         </Text>
 
         {erro ? (
@@ -166,6 +232,36 @@ export function LoginScreen({
           </View>
         ) : null}
 
+        {modoDefinirSenha ? (
+          <>
+            <Text style={estilosComuns.label}>Nova senha</Text>
+            <TextInput
+              style={estilosComuns.input}
+              value={novaSenha}
+              onChangeText={setNovaSenha}
+              secureTextEntry
+              placeholder="Mínimo 6 caracteres"
+            />
+            <Text style={estilosComuns.label}>Confirmar nova senha</Text>
+            <TextInput
+              style={estilosComuns.input}
+              value={confirmarNovaSenha}
+              onChangeText={setConfirmarNovaSenha}
+              secureTextEntry
+              placeholder="Repita a nova senha"
+            />
+            <TouchableOpacity
+              style={estilosComuns.botaoPrimario}
+              onPress={() => void salvarNovaSenha()}
+              disabled={carregando}
+            >
+              <Text style={estilosComuns.botaoPrimarioTexto}>
+                {carregando ? 'Salvando...' : 'Salvar senha e entrar'}
+              </Text>
+            </TouchableOpacity>
+          </>
+        ) : (
+          <>
         <Text style={estilosComuns.label}>E-mail corporativo</Text>
         <TextInput
           style={estilosComuns.input}
@@ -234,6 +330,8 @@ export function LoginScreen({
                 Esqueci minha senha
               </Text>
             </TouchableOpacity>
+          </>
+        )}
           </>
         )}
       </View>
