@@ -163,9 +163,36 @@ export function LoginScreen({
         setErro('Configuração do Supabase ausente no aplicativo.');
         return;
       }
+
+      const { data: sessaoAtual } = await supabase.auth.getSession();
+      if (!sessaoAtual.session && typeof window !== 'undefined') {
+        const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+        const searchParams = new URLSearchParams(window.location.search);
+        const accessToken = hashParams.get('access_token');
+        const refreshToken = hashParams.get('refresh_token');
+        const tokenHash = searchParams.get('token_hash') || hashParams.get('token_hash');
+        const tipoOtp = (searchParams.get('type') || hashParams.get('type') || 'recovery') as
+          | 'recovery'
+          | 'invite'
+          | 'email';
+        const code = searchParams.get('code');
+
+        if (accessToken && refreshToken) {
+          await supabase.auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
+        } else if (tokenHash) {
+          await supabase.auth.verifyOtp({ token_hash: tokenHash, type: tipoOtp });
+        } else if (code) {
+          await supabase.auth.exchangeCodeForSession(code);
+        }
+      }
+
       const { data: userRes, error } = await supabase.auth.updateUser({ password: novaSenha });
       if (error || !userRes.user) {
-        setErro(error?.message || 'Link expirado ou inválido. Solicite um novo link.');
+        setErro(
+          error?.message === 'Auth session missing!'
+            ? 'Sessão do link não encontrada ou expirada. Solicite um novo link em "Esqueci minha senha".'
+            : error?.message || 'Link expirado ou inválido. Solicite um novo link.',
+        );
         return;
       }
       aoConcluirDefinicaoSenha?.();
