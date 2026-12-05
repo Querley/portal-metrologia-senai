@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AppState,
   Linking,
-  Modal,
   ScrollView,
   StyleSheet,
   Text,
@@ -27,7 +27,6 @@ import {
   type EstadoEtapaExecucao,
 } from '@lib/execucoes-persistentes';
 import { calcularSha256Hex, gerarPdfPreProposta } from '@lib/pre-proposta-pdf';
-import { sanitizarParaIa } from '@lib/seguranca-ia';
 import { servicosOficiais } from '@lib/servicos';
 import type { SolicitacaoParaPreProposta } from '@lib/solicitacoes-persistentes';
 import { BarraLateralMobile } from '../components/BarraLateralMobile';
@@ -120,11 +119,9 @@ export function InternalLabScreen({
     ),
   ]);
 
-  // Assistente Sanitizado
-  const [modalSanitizadoAberto, setModalSanitizadoAberto] = useState(false);
-  const [perguntaSanitizada, setPerguntaSanitizada] = useState(
-    'Resuma os cuidados de fixação para metalforte@empresa.com.br no telefone (62) 99999-1234.',
-  );
+  const scrollPositionsRef = useRef<Record<string, number>>({});
+  const abaRef = useRef<AbaInterna>(aba);
+  abaRef.current = aba;
 
   const exibeCustos = podeConsultarCustos(perfil);
   const podeCms = perfil === 'administrador';
@@ -209,16 +206,37 @@ export function InternalLabScreen({
     void recarregarContexto(perfil);
   }, [perfil, recarregarContexto]);
 
-  const previaSanitizada = useMemo(
-    () =>
-      sanitizarParaIa({
-        empresa: 'Metalforte Indústria',
-        email: 'contato@metalforte.test',
-        preco: '2162.00',
-        observacaoTecnica: perguntaSanitizada,
-      }),
-    [perguntaSanitizada],
-  );
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (estado) => {
+      if (estado === 'active') void recarregarContexto(perfil);
+    });
+    const aoFocar = () => void recarregarContexto(perfil);
+    const aoVisivel = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        void recarregarContexto(perfil);
+      }
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('focus', aoFocar);
+      document.addEventListener('visibilitychange', aoVisivel);
+    }
+    return () => {
+      sub.remove();
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('focus', aoFocar);
+        document.removeEventListener('visibilitychange', aoVisivel);
+      }
+    };
+  }, [perfil, recarregarContexto]);
+
+  const selecionarAba = useCallback((novaAba: AbaInterna) => {
+    setAvisoOperacional('');
+    setAba(novaAba);
+    const ySalvo = scrollPositionsRef.current[novaAba] ?? 0;
+    setTimeout(() => {
+      scrollViewRef.current?.scrollTo({ y: ySalvo, animated: false });
+    }, 0);
+  }, []);
 
   async function enviarPerguntaChatbotInterno(textoExplicito?: string) {
     const texto = (textoExplicito ?? perguntaChat).trim();
@@ -936,6 +954,49 @@ export function InternalLabScreen({
     return true;
   }
 
+  async function removerMembroEquipeAdmin(usuarioId: string): Promise<boolean> {
+    const supabase = obterSupabaseMobile();
+    if (!supabase) return false;
+    const { data, error } = await supabase.functions.invoke('gerenciar-usuarios', {
+      body: { acao: 'remover_equipe', usuario_id: usuarioId },
+    });
+    if (error || (data as { erro?: string } | null)?.erro) {
+      setAvisoOperacional((data as { erro?: string } | null)?.erro || error?.message || 'Erro ao remover membro.');
+      return false;
+    }
+    await recarregarContexto(perfil);
+    setAvisoOperacional('Membro removido da equipe interna.');
+    return true;
+  }
+
+  async function aceitarSolicitacaoPublica(solPubId: string) {
+    const supabase = obterSupabaseMobile();
+    if (!supabase) return;
+    const { data, error } = await supabase.functions.invoke('gerenciar-usuarios', {
+      body: { acao: 'aceitar_solicitacao_publica', solicitacao_publica_id: solPubId },
+    });
+    if (error || (data as { erro?: string } | null)?.erro) {
+      setAvisoOperacional((data as { erro?: string } | null)?.erro || error?.message || 'Erro ao aceitar solicitação.');
+      return;
+    }
+    await recarregarContexto(perfil);
+    setAvisoOperacional((data as { mensagem?: string } | null)?.mensagem || 'Solicitação aceita e conta criada!');
+  }
+
+  async function recusarSolicitacaoPublica(solPubId: string) {
+    const supabase = obterSupabaseMobile();
+    if (!supabase) return;
+    const { data, error } = await supabase.functions.invoke('gerenciar-usuarios', {
+      body: { acao: 'recusar_solicitacao_publica', solicitacao_publica_id: solPubId },
+    });
+    if (error || (data as { erro?: string } | null)?.erro) {
+      setAvisoOperacional((data as { erro?: string } | null)?.erro || error?.message || 'Erro ao recusar solicitação.');
+      return;
+    }
+    await recarregarContexto(perfil);
+    setAvisoOperacional('Solicitação recusada/descartada.');
+  }
+
   return (
     <View style={estilosComuns.container}>
       <View style={styles.topoInterno}>
@@ -945,7 +1006,15 @@ export function InternalLabScreen({
         </View>
         <TouchableOpacity
           style={styles.botaoSanitizado}
-          onPress={() => setModalSanitizadoAberto(true)}
+          onPress={() => void recarregarContexto(perfil)}
+        >
+          <Text style={styles.botaoSanitizadoTexto}>
+            {carregandoDados ? '⏳' : '↻ Atualizar'}
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.botaoSanitizado}
+          onPress={() => selecionarAba('chatbot-ia')}
         >
           <Text style={styles.botaoSanitizadoTexto}>Assistente</Text>
         </TouchableOpacity>
@@ -963,13 +1032,10 @@ export function InternalLabScreen({
       <BarraLateralMobile
         tituloMenu="Portal Interno"
         ativoId={aba}
-        aoSelecionar={(novaAba) => {
-          setAvisoOperacional('');
-          setAba(novaAba as AbaInterna);
-        }}
+        aoSelecionar={(novaAba) => selecionarAba(novaAba as AbaInterna)}
         itens={[
           { id: 'visao-geral', icone: '📊', rotuloCurto: 'Visão', rotuloCompleto: 'Visão Geral' },
-          { id: 'conhecimento', icone: '💡', rotuloCurto: 'Lições', rotuloCompleto: 'Conhecimento & Q1-Q3' },
+          { id: 'conhecimento', icone: '💡', rotuloCurto: 'Lições', rotuloCompleto: 'Lições & Estimativas' },
           {
             id: 'solicitacoes',
             icone: '📄',
@@ -1010,9 +1076,16 @@ export function InternalLabScreen({
           { id: 'chatbot-ia', icone: '🤖', rotuloCurto: 'Chatbot', rotuloCompleto: 'Chatbot IA' },
         ]}
       >
-        <ScrollView ref={scrollViewRef} style={{ flex: 1 }} contentContainerStyle={estilosComuns.conteudoScroll}>
-          {aba === 'visao-geral' && (
-            <View>
+        <ScrollView
+          ref={scrollViewRef}
+          style={{ flex: 1 }}
+          contentContainerStyle={estilosComuns.conteudoScroll}
+          scrollEventThrottle={80}
+          onScroll={(e) => {
+            scrollPositionsRef.current[abaRef.current] = e.nativeEvent.contentOffset.y;
+          }}
+        >
+          <View style={{ display: aba === 'visao-geral' ? 'flex' : 'none' }}>
               <View style={estilosComuns.card}>
                 <View style={estilosComuns.linhaEntre}>
                   <Text style={estilosComuns.tituloSecao}>Resumo do Laboratório</Text>
@@ -1070,31 +1143,32 @@ export function InternalLabScreen({
                   if (destino === 'solicitacoes' && filtro) {
                     setFiltroSolicitacoesInicial(filtro);
                   }
-                  setAba(destino);
+                  selecionarAba(destino);
                 }}
               />
-            </View>
-          )}
+          </View>
 
-          {aba === 'solicitacoes' && (
+          <View style={{ display: aba === 'solicitacoes' ? 'flex' : 'none' }}>
             <SolicitacoesTab
               contexto={contexto}
               perfil={perfil}
               filtroInicial={filtroSolicitacoesInicial}
               aoVincularCliente={vincularSolicitacaoCliente}
+              aoAceitarPublica={aceitarSolicitacaoPublica}
+              aoRecusarPublica={recusarSolicitacaoPublica}
               aoElaborarPreProposta={(sol) => {
                 setSolicitacaoParaOrcamento(sol);
-                setAba('orcamentos');
+                selecionarAba('orcamentos');
               }}
               aoAbrirChatbotProtocolo={(codigo) => {
-                setAba('chatbot-ia');
+                selecionarAba('chatbot-ia');
                 void enviarPerguntaChatbotInterno(`Protocolo #${codigo}`);
               }}
               aoAbrirAnexo={abrirAnexoStorage}
             />
-          )}
+          </View>
 
-          {aba === 'orcamentos' && (
+          <View style={{ display: aba === 'orcamentos' ? 'flex' : 'none' }}>
             <OrcamentosTab
               contexto={contexto}
               perfil={perfil}
@@ -1111,19 +1185,21 @@ export function InternalLabScreen({
               aoVisualizarPdf={visualizarPdfPrePropostaInterno}
               aoConfirmarInicioTrabalho={confirmarInicioTrabalho}
             />
+          </View>
+
+          {exibeCustos && (
+            <View style={{ display: aba === 'custos' ? 'flex' : 'none' }}>
+              <CustosTab
+                perfil={perfil}
+                equipamentosDb={equipamentosDb}
+                custosDb={custosDb}
+                aoSalvarNovoCusto={salvarNovoCusto}
+                aoAlternarAtivoEquipamento={alternarAtivoEquipamento}
+              />
+            </View>
           )}
 
-          {aba === 'custos' && exibeCustos && (
-            <CustosTab
-              perfil={perfil}
-              equipamentosDb={equipamentosDb}
-              custosDb={custosDb}
-              aoSalvarNovoCusto={salvarNovoCusto}
-              aoAlternarAtivoEquipamento={alternarAtivoEquipamento}
-            />
-          )}
-
-          {aba === 'execucao' && (
+          <View style={{ display: aba === 'execucao' ? 'flex' : 'none' }}>
             <ExecucoesTab
               contexto={contexto}
               perfil={perfil}
@@ -1135,9 +1211,9 @@ export function InternalLabScreen({
               aoRegistrarFechamento={registrarFechamento}
               aoDecidirFechamento={decidirFechamento}
             />
-          )}
+          </View>
 
-          {aba === 'conhecimento' && (
+          <View style={{ display: aba === 'conhecimento' ? 'flex' : 'none' }}>
             <ConhecimentoTab
               contexto={contexto}
               perfil={perfil}
@@ -1147,9 +1223,9 @@ export function InternalLabScreen({
               aoConsultarRecomendacao={consultarRecomendacao}
               aoRolarParaLista={(y) => scrollViewRef.current?.scrollTo({ y, animated: true })}
             />
-          )}
+          </View>
 
-          {aba === 'mensagens' && (
+          <View style={{ display: aba === 'mensagens' ? 'flex' : 'none' }}>
             <MensagensTab
               conversas={contexto.conversas}
               conversaSelecionadaId={conversaSelecionadaId}
@@ -1159,28 +1235,33 @@ export function InternalLabScreen({
               aoEnviarMensagem={enviarMensagemInternaParaCliente}
               aoAbrirAnexo={abrirAnexoStorage}
             />
+          </View>
+
+          {podeCms && (
+            <View style={{ display: aba === 'cms' ? 'flex' : 'none' }}>
+              <CmsTab
+                conteudos={versoesCmsDb}
+                aoPublicarDireto={publicarDiretoCms}
+                aoEnviarMidia={enviarMidiaCms}
+              />
+            </View>
           )}
 
-          {aba === 'cms' && podeCms && (
-            <CmsTab
-              conteudos={versoesCmsDb}
-              aoPublicarDireto={publicarDiretoCms}
-              aoEnviarMidia={enviarMidiaCms}
-            />
+          {podeCms && (
+            <View style={{ display: aba === 'admin' ? 'flex' : 'none' }}>
+              <AdminTab
+                usuarios={usuariosAdminDb}
+                clientes={clientesAdminDb}
+                aoAlterarPerfil={alterarPerfilAdmin}
+                aoAlterarBloqueio={alterarBloqueioClienteAdmin}
+                aoConvidarUsuario={convidarUsuarioAdmin}
+                aoAtualizarCliente={atualizarClienteAdmin}
+                aoRemoverMembroEquipe={removerMembroEquipeAdmin}
+              />
+            </View>
           )}
 
-          {aba === 'admin' && podeCms && (
-            <AdminTab
-              usuarios={usuariosAdminDb}
-              clientes={clientesAdminDb}
-              aoAlterarPerfil={alterarPerfilAdmin}
-              aoAlterarBloqueio={alterarBloqueioClienteAdmin}
-              aoConvidarUsuario={convidarUsuarioAdmin}
-              aoAtualizarCliente={atualizarClienteAdmin}
-            />
-          )}
-
-          {aba === 'chatbot-ia' && (
+          <View style={{ display: aba === 'chatbot-ia' ? 'flex' : 'none' }}>
             <View style={estilosComuns.card}>
               <Text style={estilosComuns.tituloSecao}>Chatbot Interno</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginVertical: 8 }}>
@@ -1239,39 +1320,9 @@ export function InternalLabScreen({
                 </TouchableOpacity>
               </View>
             </View>
-          )}
+          </View>
         </ScrollView>
       </BarraLateralMobile>
-
-      <Modal
-        visible={modalSanitizadoAberto}
-        animationType="slide"
-        transparent
-        onRequestClose={() => setModalSanitizadoAberto(false)}
-      >
-        <View style={styles.modalFundo}>
-          <View style={styles.modalConteudo}>
-            <Text style={estilosComuns.tituloSecao}>Assistente Sanitizado</Text>
-            <TextInput
-              style={[estilosComuns.input, { minHeight: 70, marginVertical: 10 }]}
-              multiline
-              value={perguntaSanitizada}
-              onChangeText={setPerguntaSanitizada}
-            />
-            <View style={styles.caixaPreviewSanitizado}>
-              <Text style={styles.previewTexto}>
-                {JSON.stringify(previaSanitizada.conteudo, null, 2)}
-              </Text>
-            </View>
-            <TouchableOpacity
-              style={[estilosComuns.botaoPrimario, { marginTop: 12 }]}
-              onPress={() => setModalSanitizadoAberto(false)}
-            >
-              <Text style={estilosComuns.textoBotaoPrimario}>Fechar</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
     </View>
   );
 }

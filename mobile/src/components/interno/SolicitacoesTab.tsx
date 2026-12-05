@@ -20,6 +20,8 @@ export function SolicitacoesTab({
   perfil,
   filtroInicial = 'todos',
   aoVincularCliente,
+  aoAceitarPublica,
+  aoRecusarPublica,
   aoElaborarPreProposta,
   aoAbrirChatbotProtocolo,
   aoAbrirAnexo,
@@ -28,6 +30,8 @@ export function SolicitacoesTab({
   perfil: PerfilInterno;
   filtroInicial?: string;
   aoVincularCliente: (solicitacaoId: string) => Promise<void>;
+  aoAceitarPublica?: (solicitacaoPublicaId: string) => Promise<void>;
+  aoRecusarPublica?: (solicitacaoPublicaId: string) => Promise<void>;
   aoElaborarPreProposta: (solicitacao: SolicitacaoParaPreProposta) => void;
   aoAbrirChatbotProtocolo: (codigo: number) => void;
   aoAbrirAnexo: (bucket: 'solicitacoes' | 'mensagens', caminho: string, nome: string) => Promise<void>;
@@ -319,7 +323,7 @@ export function SolicitacoesTab({
             ) : null}
 
             <View style={[estilosComuns.linha, { marginTop: 10, flexWrap: 'wrap' }]}>
-              {sol.estado === 'recebida' && (
+              {sol.estado === 'recebida' && sol.cliente_existente && (
                 <TouchableOpacity
                   style={estilosComuns.botaoSecundario}
                   disabled={vinculandoId === sol.id}
@@ -334,6 +338,42 @@ export function SolicitacoesTab({
                 >
                   <Text style={estilosComuns.textoBotaoSecundario}>
                     {vinculandoId === sol.id ? 'Vinculando...' : 'Vincular Cliente'}
+                  </Text>
+                </TouchableOpacity>
+              )}
+              {sol.estado === 'recebida' && !sol.cliente_existente && perfil === 'administrador' && aoAceitarPublica && (
+                <TouchableOpacity
+                  style={estilosComuns.botaoPrimario}
+                  disabled={vinculandoId === sol.id}
+                  onPress={async () => {
+                    setVinculandoId(sol.id);
+                    try {
+                      await aoAceitarPublica(sol.id);
+                    } finally {
+                      setVinculandoId(null);
+                    }
+                  }}
+                >
+                  <Text style={estilosComuns.textoBotaoPrimario}>
+                    {vinculandoId === sol.id ? 'Criando conta...' : '✓ Aceitar e Criar Conta'}
+                  </Text>
+                </TouchableOpacity>
+              )}
+              {sol.estado === 'recebida' && perfil === 'administrador' && aoRecusarPublica && (
+                <TouchableOpacity
+                  style={[estilosComuns.botaoSecundario, { borderColor: '#DC2626' }]}
+                  disabled={vinculandoId === sol.id}
+                  onPress={async () => {
+                    setVinculandoId(sol.id);
+                    try {
+                      await aoRecusarPublica(sol.id);
+                    } finally {
+                      setVinculandoId(null);
+                    }
+                  }}
+                >
+                  <Text style={[estilosComuns.textoBotaoSecundario, { color: '#DC2626' }]}>
+                    Recusar
                   </Text>
                 </TouchableOpacity>
               )}

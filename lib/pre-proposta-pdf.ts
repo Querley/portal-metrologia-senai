@@ -95,6 +95,11 @@ function comandoTexto(texto: string, x: number, y: number, tamanho: number, negr
 }
 
 export function gerarPdfPreProposta(dados: DadosPdfPreProposta): Uint8Array {
+  const linhasEmpresa = quebrarTexto(`Empresa: ${dados.empresa}`, 74).slice(0, 2);
+  const linhasDestinatario = quebrarTexto(`Destinatario: ${dados.destinatario}`, 74).slice(0, 2);
+  const linhasServico = quebrarTexto(dados.servico, 56).slice(0, 3);
+  const linhasDescricao = quebrarTexto(dados.descricao, 82).slice(0, 6);
+
   const comandos = [
     'q 0.02 0.35 0.63 rg 0 760 595 82 re f Q',
     comandoTexto('CENTRO DE EXCELENCIA EM METROLOGIA - SENAI ZEISS', 42, 810, 10, true, '1 1 1'),
@@ -105,28 +110,60 @@ export function gerarPdfPreProposta(dados: DadosPdfPreProposta): Uint8Array {
     comandoTexto('O Nectar nao possui integracao com este portal.', 54, 712, 8),
     comandoTexto('IDENTIFICACAO', 42, 677, 9, true, '0.02 0.35 0.63'),
     comandoTexto(`Protocolo: ${dados.protocolo}`, 42, 657, 10, true),
-    comandoTexto(`Versao: ${dados.versao}`, 330, 657, 10),
-    comandoTexto(`Empresa: ${dados.empresa}`, 42, 637, 10),
-    comandoTexto(`Destinatario: ${dados.destinatario}`, 42, 617, 10),
-    comandoTexto('SERVICO', 42, 579, 9, true, '0.02 0.35 0.63'),
-    comandoTexto(dados.servico, 42, 557, 13, true),
+    comandoTexto(`Versao: ${dados.versao}`, 350, 657, 10),
   ];
 
-  let yDescricao = 535;
-  for (const linha of quebrarTexto(dados.descricao).slice(0, 5)) {
-    comandos.push(comandoTexto(linha, 42, yDescricao, 9));
-    yDescricao -= 14;
+  let yAtual = 637;
+  for (const linha of linhasEmpresa) {
+    comandos.push(comandoTexto(linha, 42, yAtual, 10));
+    yAtual -= 15;
+  }
+  for (const linha of linhasDestinatario) {
+    comandos.push(comandoTexto(linha, 42, yAtual, 10));
+    yAtual -= 15;
   }
 
+  yAtual -= 14;
+  comandos.push(comandoTexto('SERVICO', 42, yAtual, 9, true, '0.02 0.35 0.63'));
+  yAtual -= 20;
+  for (const linha of linhasServico) {
+    comandos.push(comandoTexto(linha, 42, yAtual, 12, true));
+    yAtual -= 16;
+  }
+
+  yAtual -= 4;
+  for (const linha of linhasDescricao) {
+    comandos.push(comandoTexto(linha, 42, yAtual, 9));
+    yAtual -= 14;
+  }
+
+  const topoCaixa = Math.min(480, yAtual - 12);
+  const baseCaixa = topoCaixa - 104;
+
   comandos.push(
-    'q 0.97 0.98 0.99 rg 42 390 511 104 re f Q',
-    comandoTexto('CONDICOES DA PRE-PROPOSTA', 56, 472, 9, true, '0.02 0.35 0.63'),
-    comandoTexto('Valor estimado', 56, 446, 9),
-    comandoTexto(dados.valor, 56, 420, 20, true, '0.02 0.35 0.63'),
-    comandoTexto('Prazo de pagamento desejado pelo Cliente', 330, 446, 9),
-    comandoTexto(`${dados.prazoPagamentoDias} dias`, 330, 420, 15, true),
-    ...(dados.entregaEstimada ? [comandoTexto(`Entrega estimada: ${new Intl.DateTimeFormat('pt-BR', { timeZone: 'UTC' }).format(new Date(`${dados.entregaEstimada}T00:00:00Z`))}`, 42, 374, 9, true)] : []),
-    comandoTexto(`Emitida em: ${new Intl.DateTimeFormat('pt-BR', { dateStyle: 'long' }).format(dados.emitidaEm)}`, 42, 350, 9),
+    `q 0.97 0.98 0.99 rg 42 ${baseCaixa} 511 104 re f Q`,
+    comandoTexto('CONDICOES DA PRE-PROPOSTA', 56, topoCaixa - 22, 9, true, '0.02 0.35 0.63'),
+    comandoTexto('Valor estimado', 56, topoCaixa - 48, 9),
+    comandoTexto(dados.valor, 56, topoCaixa - 74, 19, true, '0.02 0.35 0.63'),
+    comandoTexto('Prazo de pagamento', 330, topoCaixa - 48, 9),
+    comandoTexto(`${dados.prazoPagamentoDias} dias`, 330, topoCaixa - 74, 15, true),
+    ...(dados.entregaEstimada
+      ? [
+          comandoTexto(
+            `Entrega estimada: ${new Intl.DateTimeFormat('pt-BR', { timeZone: 'UTC' }).format(new Date(`${dados.entregaEstimada}T00:00:00Z`))}`,
+            42,
+            baseCaixa - 20,
+            9,
+            true,
+          ),
+        ]
+      : []),
+    comandoTexto(
+      `Emitida em: ${new Intl.DateTimeFormat('pt-BR', { dateStyle: 'long' }).format(dados.emitidaEm)}`,
+      42,
+      baseCaixa - 42,
+      9,
+    ),
     'q 0.84 0.89 0.92 rg 42 98 511 1 re f Q',
     comandoTexto('Portal de Metrologia SENAI - Ambiente de homologacao - Dados sinteticos', 42, 78, 8),
     comandoTexto('Este PDF e protegido por hash e nao substitui o documento comercial oficial.', 42, 63, 8),

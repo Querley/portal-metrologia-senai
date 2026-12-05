@@ -40,6 +40,7 @@ export function AdminTab({
   aoAlterarBloqueio,
   aoConvidarUsuario,
   aoAtualizarCliente,
+  aoRemoverMembroEquipe,
 }: {
   usuarios: UsuarioInternoAdmin[];
   clientes: ClienteAdmin[];
@@ -59,6 +60,7 @@ export function AdminTab({
     cnpj: string;
     contatos: Array<{ usuario_id: string; nome: string; email: string; cargo: string }>;
   }) => Promise<boolean>;
+  aoRemoverMembroEquipe?: (usuarioId: string) => Promise<boolean>;
 }) {
   const [subAba, setSubAba] = useState<'equipe' | 'clientes' | 'convidar'>('equipe');
   const [filtrosAbertos, setFiltrosAbertos] = useState(false);
@@ -81,6 +83,15 @@ export function AdminTab({
   const [convCnpj, setConvCnpj] = useState('');
   const [convCargo, setConvCargo] = useState('Gestor(a)');
   const [enviandoConvite, setEnviandoConvite] = useState(false);
+
+  // Adicionar/Remover membro direto na aba Equipe
+  const [addEquipeAberto, setAddEquipeAberto] = useState(false);
+  const [eqNome, setEqNome] = useState('');
+  const [eqEmail, setEqEmail] = useState('');
+  const [eqFuncao, setEqFuncao] = useState<PerfilInterno>('tecnico');
+  const [eqCargo, setEqCargo] = useState('Metrologista');
+  const [salvandoEq, setSalvandoEq] = useState(false);
+  const [confirmarRemoverId, setConfirmarRemoverId] = useState('');
 
   const equipeVisivel = useMemo(() => {
     return usuarios.filter((u) => {
@@ -189,8 +200,70 @@ export function AdminTab({
       )}
 
       {/* Sub-aba 1: Equipe Interna */}
-      {subAba === 'equipe' &&
-        equipeVisivel.map((u) => (
+      {subAba === 'equipe' && (
+        <View>
+          <View style={estilosComuns.card}>
+            <TouchableOpacity
+              style={estilosComuns.linhaEntre}
+              onPress={() => setAddEquipeAberto((a) => !a)}
+            >
+              <Text style={estilosComuns.tituloSecao}>+ Adicionar membro da equipe</Text>
+              <Text style={styles.linkExpandir}>{addEquipeAberto ? '▾ Fechar' : '▸ Abrir'}</Text>
+            </TouchableOpacity>
+            {addEquipeAberto && (
+              <View style={{ marginTop: 10 }}>
+                <Text style={estilosComuns.rotuloCampo}>Nome completo</Text>
+                <TextInput style={estilosComuns.input} value={eqNome} onChangeText={setEqNome} placeholder="Ex.: Ana Souza" />
+                <Text style={[estilosComuns.rotuloCampo, { marginTop: 6 }]}>E-mail corporativo</Text>
+                <TextInput style={estilosComuns.input} value={eqEmail} onChangeText={setEqEmail} autoCapitalize="none" keyboardType="email-address" placeholder="ana@fieg.com.br" />
+                <Text style={[estilosComuns.rotuloCampo, { marginTop: 6 }]}>Cargo</Text>
+                <TextInput style={estilosComuns.input} value={eqCargo} onChangeText={setEqCargo} placeholder="Metrologista" />
+                <Text style={[estilosComuns.rotuloCampo, { marginTop: 6 }]}>Função no portal</Text>
+                <View style={[estilosComuns.linha, { marginTop: 4, flexWrap: 'wrap' }]}>
+                  {(['tecnico', 'validador', 'administrador'] as const).map((p) => (
+                    <TouchableOpacity
+                      key={p}
+                      style={[estilosComuns.chip, eqFuncao === p && estilosComuns.chipAtivo, { marginRight: 6 }]}
+                      onPress={() => setEqFuncao(p)}
+                    >
+                      <Text style={[estilosComuns.chipTexto, eqFuncao === p && estilosComuns.chipTextoAtivo]}>{p}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+                <TouchableOpacity
+                  style={[estilosComuns.botaoPrimario, { marginTop: 10 }, salvandoEq && { opacity: 0.6 }]}
+                  disabled={salvandoEq}
+                  onPress={async () => {
+                    if (!eqNome.trim() || !eqEmail.trim()) return;
+                    setSalvandoEq(true);
+                    try {
+                      const ok = await aoConvidarUsuario({
+                        nome: eqNome.trim(),
+                        email: eqEmail.trim(),
+                        tipo: eqFuncao as unknown as 'equipe',
+                        empresa: 'SENAI / ZEISS',
+                        cnpj: '',
+                        cargo: eqCargo.trim() || 'Metrologista',
+                      });
+                      if (ok) {
+                        setEqNome('');
+                        setEqEmail('');
+                        setAddEquipeAberto(false);
+                      }
+                    } finally {
+                      setSalvandoEq(false);
+                    }
+                  }}
+                >
+                  <Text style={estilosComuns.textoBotaoPrimario}>
+                    {salvandoEq ? 'Adicionando...' : 'Adicionar membro'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          </View>
+
+          {equipeVisivel.map((u) => (
           <View key={u.usuario_id} style={estilosComuns.card}>
             <View style={estilosComuns.linhaEntre}>
               <Text style={styles.nomeItem}>{u.nome}</Text>
@@ -214,8 +287,42 @@ export function AdminTab({
                 </TouchableOpacity>
               ))}
             </View>
+            {aoRemoverMembroEquipe && (
+              <View style={{ marginTop: 10 }}>
+                {confirmarRemoverId === u.usuario_id ? (
+                  <View style={[estilosComuns.linha, { flexWrap: 'wrap' }]}>
+                    <TouchableOpacity
+                      style={[estilosComuns.botaoPrimario, { backgroundColor: CORES.vermelho }]}
+                      onPress={async () => {
+                        await aoRemoverMembroEquipe(u.usuario_id);
+                        setConfirmarRemoverId('');
+                      }}
+                    >
+                      <Text style={estilosComuns.textoBotaoPrimario}>Confirmar remoção</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={estilosComuns.botaoSecundario}
+                      onPress={() => setConfirmarRemoverId('')}
+                    >
+                      <Text style={estilosComuns.textoBotaoSecundario}>Cancelar</Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : (
+                  <TouchableOpacity
+                    style={[estilosComuns.botaoSecundario, { alignSelf: 'flex-start', borderColor: '#FCA5A5' }]}
+                    onPress={() => setConfirmarRemoverId(u.usuario_id)}
+                  >
+                    <Text style={[estilosComuns.textoBotaoSecundario, { color: CORES.vermelho }]}>
+                      Remover da equipe
+                    </Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            )}
           </View>
-        ))}
+          ))}
+        </View>
+      )}
 
       {/* Sub-aba 2: Empresas Clientes */}
       {subAba === 'clientes' &&

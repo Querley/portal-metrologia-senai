@@ -1051,16 +1051,35 @@ export async function carregarContextoOperacionalLaboratorio(
     );
 
     const orcamentosBrutos = (Array.isArray(resOrcamentos.data) ? resOrcamentos.data : []) as OrcamentoResumoInterno[];
-    const orcamentos: OrcamentoResumoInterno[] = orcamentosBrutos.map((orc) => ({
-      ...orc,
-      destinatario: mapaPrePropostas.get(orc.versao_id)?.destinatario ?? orc.destinatario,
-      prazo_pagamento_dias: mapaPrePropostas.get(orc.versao_id)?.prazo_pagamento_dias ?? orc.prazo_pagamento_dias,
-      recusa_motivo: mapaRecusas.get(orc.versao_id)?.recusa_motivo ?? orc.recusa_motivo,
-      entrega_estimada: mapaEntregas.get(orc.versao_id)?.entrega_estimada ?? orc.entrega_estimada,
-      // Oculta valores comerciais para perfil Técnico conforme invariante de domínio
-      preco_final: perfil === 'tecnico' ? null : orc.preco_final,
-      custo_congelado: perfil === 'tecnico' ? null : orc.custo_congelado,
-    }));
+    const mapaOrcamentos = new Map<string, { item: OrcamentoResumoInterno; equipamentos: Set<string> }>();
+    for (const orc of orcamentosBrutos) {
+      const normalizado: OrcamentoResumoInterno = {
+        ...orc,
+        destinatario: mapaPrePropostas.get(orc.versao_id)?.destinatario ?? orc.destinatario,
+        prazo_pagamento_dias: mapaPrePropostas.get(orc.versao_id)?.prazo_pagamento_dias ?? orc.prazo_pagamento_dias,
+        recusa_motivo: mapaRecusas.get(orc.versao_id)?.recusa_motivo ?? orc.recusa_motivo,
+        entrega_estimada: mapaEntregas.get(orc.versao_id)?.entrega_estimada ?? orc.entrega_estimada,
+        // Oculta valores comerciais para perfil Técnico conforme invariante de domínio
+        preco_final: perfil === 'tecnico' ? null : orc.preco_final,
+        custo_congelado: perfil === 'tecnico' ? null : orc.custo_congelado,
+      };
+      const eqNome = (orc.equipamento_nome ?? '').trim();
+      const existente = mapaOrcamentos.get(orc.versao_id);
+      if (!existente) {
+        mapaOrcamentos.set(orc.versao_id, {
+          item: normalizado,
+          equipamentos: new Set(eqNome ? [eqNome] : []),
+        });
+      } else if (eqNome && !existente.equipamentos.has(eqNome)) {
+        existente.equipamentos.add(eqNome);
+        existente.item = {
+          ...existente.item,
+          equipamento_nome: Array.from(existente.equipamentos).join(' + '),
+          horas: Number(existente.item.horas || 0) + Number(orc.horas || 0),
+        };
+      }
+    }
+    const orcamentos: OrcamentoResumoInterno[] = Array.from(mapaOrcamentos.values()).map((e) => e.item);
 
     // Busca anexos das solicitações ativadas e anexos das conversas (em paralelo, até 50 mais recentes)
     const idsSolicitacoes = [

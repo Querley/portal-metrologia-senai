@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  AppState,
   Linking,
   Modal,
   ScrollView,
@@ -173,6 +174,29 @@ export function ClientAreaScreen({
     if (!trabalhoAtivo) return;
     void carregarMensagensCliente(trabalhoAtivo.id);
   }, [trabalhoAtivo, carregarMensagensCliente]);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (estado) => {
+      if (estado === 'active') void carregarDadosCliente();
+    });
+    const aoFocar = () => void carregarDadosCliente();
+    const aoVisivel = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        void carregarDadosCliente();
+      }
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('focus', aoFocar);
+      document.addEventListener('visibilitychange', aoVisivel);
+    }
+    return () => {
+      sub.remove();
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('focus', aoFocar);
+        document.removeEventListener('visibilitychange', aoVisivel);
+      }
+    };
+  }, [carregarDadosCliente]);
 
   async function aceitarPreProposta() {
     if (!trabalhoAtivo) return;
@@ -377,6 +401,12 @@ export function ClientAreaScreen({
             {contexto.usuario_nome} ({contexto.cargo || 'Gestor(a)'}) · {contexto.usuario_email}
           </Text>
         </View>
+        <TouchableOpacity
+          style={[styles.sairBtn, { backgroundColor: '#1E3A5F', marginRight: 6 }]}
+          onPress={() => void carregarDadosCliente()}
+        >
+          <Text style={styles.sairTexto}>↻ Atualizar</Text>
+        </TouchableOpacity>
         <TouchableOpacity style={styles.sairBtn} onPress={aoSair}>
           <Text style={styles.sairTexto}>Sair</Text>
         </TouchableOpacity>

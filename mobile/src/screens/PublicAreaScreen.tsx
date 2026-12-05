@@ -182,29 +182,40 @@ export function PublicAreaScreen({ aoIrParaLogin }: { aoIrParaLogin: () => void 
     setEnviandoForm(true);
     try {
       const supabase = obterSupabaseMobile();
-      if (supabase) {
-        const { data, error } = await supabase.rpc('registrar_solicitacao_publica_demonstracao', {
-          nome_contato: nome.trim(),
-          email_contato: email.trim(),
-          telefone_contato: telefone.trim() || null,
-          nome_empresa: empresa.trim(),
-          cnpj_empresa: cnpj,
-          necessidade_principal: necessidade,
-          material_peca: material,
-          dimensoes_aproximadas: 'Conforme descrição',
-          quantidade_pecas: Math.max(1, Number(quantidade) || 1),
-          prazo_desejado: null,
-          prazo_pagamento_dias: Math.max(1, Number(prazoPagamento) || 30),
-          possui_modelo_cad: 'nao_sei',
-          descricao_desafio: descricao.trim(),
-          consentimento_lgpd: true,
-        });
-        if (!error && data && typeof data === 'object' && 'protocolo' in data) {
-          setProtocoloGerado(String((data as { protocolo: string }).protocolo));
-          return;
-        }
+      if (!supabase) {
+        setErroForm(t('Sem conexão com o servidor para registrar a solicitação.'));
+        return;
       }
-      setProtocoloGerado(`DEM-SOL-0${Math.floor(290 + Math.random() * 90)}`);
+      const { data, error } = await supabase.rpc('registrar_solicitacao_publica_demonstrativa', {
+        payload: {
+          nome: nome.trim(),
+          email: email.trim(),
+          empresa: empresa.trim(),
+          cnpj,
+          telefone: telefone.trim(),
+          necessidade,
+          necessidade_personalizada: '',
+          material,
+          quantidade: String(Math.max(1, Number(quantidade) || 1)),
+          prazo_servico: '',
+          prazo_pagamento_dias: String(Math.max(1, Number(prazoPagamento) || 30)),
+          descricao: descricao.trim(),
+        },
+      });
+      if (error || !data || typeof data !== 'object') {
+        setErroForm(error?.message || t('Não foi possível registrar a solicitação.'));
+        return;
+      }
+      const codigoNum = (data as { codigo?: number }).codigo;
+      if (codigoNum != null) {
+        setProtocoloGerado(`DEM-SOL-${String(codigoNum).padStart(4, '0')}`);
+        return;
+      }
+      if ('protocolo' in data) {
+        setProtocoloGerado(String((data as { protocolo: string }).protocolo));
+        return;
+      }
+      setErroForm(t('A homologação não retornou o protocolo esperado.'));
     } finally {
       setEnviandoForm(false);
     }
@@ -427,23 +438,6 @@ export function PublicAreaScreen({ aoIrParaLogin }: { aoIrParaLogin: () => void 
               </View>
             </View>
 
-            {/* Novidades e Eventos no Centro com Fotos e Vídeos */}
-            <View style={estilosComuns.cartao}>
-              <Text style={estilosComuns.sobrelinha}>{t('NEWSROOM · EVENTOS')}</Text>
-              <Text style={estilosComuns.tituloSecao}>{t('Novidades no Centro')}</Text>
-              {eventos.map((ev, idx) => (
-                <View key={idx} style={styles.cardEvento}>
-                  <View style={styles.badgeEvento}>
-                    <Text style={styles.badgeEventoTexto}>{ev.data}</Text>
-                  </View>
-                  <Text style={styles.eventoTitulo}>{ev.titulo}</Text>
-                  <Text style={estilosComuns.paragrafo}>{ev.resumo}</Text>
-                  {ev.midias && ev.midias.length > 0 ? (
-                    <CarrosselMidiaMobile midias={ev.midias} idioma={idioma} />
-                  ) : null}
-                </View>
-              ))}
-            </View>
           </ScrollView>
         )}
 

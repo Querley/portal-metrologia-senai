@@ -139,10 +139,10 @@ export function ConhecimentoTab({
 }) {
   const [listaY, setListaY] = useState(0);
   const [secoesAbertas, setSecoesAbertas] = useState<Record<string, boolean>>({
-    assertividade: true,
-    cobertura: true,
-    esforco: true,
-    temas: true,
+    assertividade: false,
+    cobertura: false,
+    esforco: false,
+    temas: false,
   });
   const alternarSecao = (chave: string) =>
     setSecoesAbertas((atual) => ({ ...atual, [chave]: !atual[chave] }));
@@ -252,7 +252,7 @@ export function ConhecimentoTab({
     }
     return {
       alertaDesvio: piorServ
-        ? `${piorServ} concentra o maior erro médio de estimativa (${Math.round(piorErro)}%). Use o Simulador Q1–Q3 abaixo antes de orçar.`
+        ? `${piorServ} concentra o maior erro médio de estimativa (${Math.round(piorErro)}%). Use o Simulador de Horas abaixo antes de orçar.`
         : 'Sem desvios relevantes registrados nas estimativas.',
       alertaCobertura:
         semLicao > 0
@@ -369,7 +369,7 @@ export function ConhecimentoTab({
 
       {/* Painéis Visuais BI de Lições e Assertividade (Colapsáveis) */}
       <MiniPizzaConhecimento
-        titulo="Assertividade das Estimativas (Q1–Q3)"
+        titulo="Precisão das Estimativas"
         centroValor={`${assertividadePct}%`}
         centroRotulo="assertivo"
         colapsado={!secoesAbertas.assertividade}
@@ -511,7 +511,7 @@ export function ConhecimentoTab({
           style={estilosComuns.linhaEntre}
           onPress={() => setSimuladorAberto((a) => !a)}
         >
-          <Text style={estilosComuns.tituloSecao}>Simulador Faixa Q1–Q3</Text>
+          <Text style={estilosComuns.tituloSecao}>Simulador de Horas</Text>
           <Text style={{ fontSize: 12, fontWeight: '800', color: CORES.azulPrincipal }}>
             {simuladorAberto ? '▾ Fechar' : '▸ Abrir'}
           </Text>
@@ -558,7 +558,7 @@ export function ConhecimentoTab({
             <View style={{ marginTop: 8, backgroundColor: '#F0F9FF', padding: 8, borderRadius: 8 }}>
               {simulacaoLocalQ1Q3.suficiente ? (
                 <Text style={{ fontSize: 12, color: CORES.azulEscuro, fontWeight: '700' }}>
-                  📊 Histórico normalizado ({simulacaoLocalQ1Q3.total} reg.): Mediana {simulacaoLocalQ1Q3.mediana}h/pç · Faixa {simulacaoLocalQ1Q3.q1}h–{simulacaoLocalQ1Q3.q3}h/pç → Lote ({Math.max(1, Number(qtdRec) || 1)} pçs): {(simulacaoLocalQ1Q3.q1 * Math.max(1, Number(qtdRec) || 1)).toFixed(1)}h–{(simulacaoLocalQ1Q3.q3 * Math.max(1, Number(qtdRec) || 1)).toFixed(1)}h (Mediana {(simulacaoLocalQ1Q3.mediana * Math.max(1, Number(qtdRec) || 1)).toFixed(1)}h)
+                  📊 Histórico ({simulacaoLocalQ1Q3.total} reg.): Típico {simulacaoLocalQ1Q3.mediana}h/pç · Faixa {simulacaoLocalQ1Q3.q1}h–{simulacaoLocalQ1Q3.q3}h/pç → Lote ({Math.max(1, Number(qtdRec) || 1)} pçs): {(simulacaoLocalQ1Q3.q1 * Math.max(1, Number(qtdRec) || 1)).toFixed(1)}h–{(simulacaoLocalQ1Q3.q3 * Math.max(1, Number(qtdRec) || 1)).toFixed(1)}h (Típico {(simulacaoLocalQ1Q3.mediana * Math.max(1, Number(qtdRec) || 1)).toFixed(1)}h)
                 </Text>
               ) : (
                 <Text style={{ fontSize: 12, color: CORES.textoSuave }}>

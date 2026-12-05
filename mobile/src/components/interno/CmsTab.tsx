@@ -45,7 +45,6 @@ const ORDEM_SECOES_INICIO = [
   'inicio.diferencial',
   'inicio.estrutura',
   'inicio.setores',
-  'inicio.acontecimentos',
   'inicio.chamada',
 ];
 
@@ -54,7 +53,6 @@ const ROTULOS_SECAO: Record<string, string> = {
   'inicio.diferencial': 'Diferencial Técnico',
   'inicio.estrutura': 'Estrutura do Centro',
   'inicio.setores': 'Setores Industriais',
-  'inicio.acontecimentos': 'Acontecimentos',
   'inicio.chamada': 'Chamada Final (CTA)',
 };
 
@@ -216,7 +214,7 @@ export function CmsTab({
         <View style={styles.molduraSite}>
           <View style={styles.barraSite}>
             <Text style={styles.barraSiteTitulo}>Centro de Excelência em Metrologia</Text>
-            <Text style={styles.barraSiteNav}>Início · Serviços · Novidades · Equipamentos</Text>
+            <Text style={styles.barraSiteNav}>Início · Serviços · Equipamentos</Text>
           </View>
 
           {secoesInicio.length === 0 ? (

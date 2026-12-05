@@ -212,12 +212,12 @@ export function GraficosVisaoMobile({
   const totalSolicitacoes = Math.max(1, contexto.solicitacoes.length);
 
   const [secoesAbertas, setSecoesAbertas] = useState<Record<string, boolean>>({
-    demanda: true,
-    pipeline: true,
-    desempenho: true,
-    ciclo: true,
-    horas: true,
-    maturidade: true,
+    demanda: false,
+    pipeline: false,
+    desempenho: false,
+    ciclo: false,
+    horas: false,
+    maturidade: false,
   });
   const alternarSecao = (chave: string) =>
     setSecoesAbertas((atual) => ({ ...atual, [chave]: !atual[chave] }));
@@ -548,7 +548,7 @@ export function GraficosVisaoMobile({
         <View>
         <View style={styles.assertividadeBox}>
           <View style={estilosComuns.linhaEntre}>
-            <Text style={styles.assertividadeTitulo}>Assertividade Q1–Q3</Text>
+            <Text style={styles.assertividadeTitulo}>Precisão das estimativas</Text>
             <Text style={styles.assertividadeValor}>
               {assertividadePct}% ({assertivas}/{comparaveis.length})
             </Text>

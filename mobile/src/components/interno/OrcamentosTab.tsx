@@ -337,7 +337,16 @@ export function OrcamentosTab({
         >
           <View style={{ flex: 1 }}>
             <Text style={estilosComuns.badge}>WORKFLOW COMERCIAL</Text>
-            <Text style={estilosComuns.tituloSecao}>Elaborar Nova Pré-proposta</Text>
+            <Text style={estilosComuns.tituloSecao}>
+              {versaoEmEdicao
+                ? (() => {
+                    const orcEd = contexto.orcamentos.find((o) => o.versao_id === versaoEmEdicao);
+                    return orcEd
+                      ? `Corrigir Pré-proposta #${orcEd.solicitacao_codigo} • V${orcEd.numero}`
+                      : 'Corrigir Pré-proposta';
+                  })()
+                : 'Elaborar Nova Pré-proposta'}
+            </Text>
           </View>
           <Text style={styles.linkExpandir}>{formAberto ? '▾ Fechar' : '▸ Abrir'}</Text>
         </TouchableOpacity>
@@ -345,6 +354,30 @@ export function OrcamentosTab({
         {formAberto && (
           <View style={{ marginTop: 10 }}>
             <Text style={estilosComuns.rotuloCampo}>Solicitação vinculada</Text>
+            {versaoEmEdicao ? (
+              (() => {
+                const orcEd = contexto.orcamentos.find((o) => o.versao_id === versaoEmEdicao);
+                return (
+                  <View style={[styles.resumoLoteBox, { marginBottom: 8 }]}>
+                    <View style={estilosComuns.linhaEntre}>
+                      <Text style={[styles.resumoLoteTexto, { fontWeight: '800', flex: 1 }]}>
+                        ✏️ Corrigindo #{orcEd?.solicitacao_codigo ?? '—'} • V{orcEd?.numero ?? '1'} ({orcEd?.empresa_nome ?? ''})
+                      </Text>
+                      <TouchableOpacity
+                        onPress={() => {
+                          setVersaoEmEdicao('');
+                          setFormAberto(false);
+                        }}
+                      >
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: CORES.vermelho }}>
+                          ✕ Cancelar edição
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                );
+              })()
+            ) : (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
               {solicitacoesElegiveis.length === 0 ? (
                 <Text style={styles.textoVazio}>
@@ -373,6 +406,7 @@ export function OrcamentosTab({
                 })
               )}
             </ScrollView>
+            )}
 
             <Text style={estilosComuns.rotuloCampo}>Serviço</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
@@ -464,12 +498,31 @@ export function OrcamentosTab({
                 ⏱️ Total do lote: <Text style={{ fontWeight: '800' }}>{horasTotais}h</Text> ({qtdNum} × {horasPorPecaNum}h/peça) · Prazo sugerido: {diasEstimadosLote} dia(s)
               </Text>
               {faixaQ1Q3.suficiente ? (
-                <Text style={[styles.resumoLoteTexto, { marginTop: 4, color: foraDaFaixaQ1Q3 ? CORES.amareloAlerta : CORES.verde }]}>
-                  📊 Q1–Q3 ({faixaQ1Q3.totalRegistros} serv.): Mediana {faixaQ1Q3.mediana}h/pç · Faixa {faixaQ1Q3.q1}h–{faixaQ1Q3.q3}h/pç (Lote: {(faixaQ1Q3.q1 * qtdNum).toFixed(1)}h–{(faixaQ1Q3.q3 * qtdNum).toFixed(1)}h)
-                </Text>
+                <View style={{ marginTop: 4 }}>
+                  <Text style={[styles.resumoLoteTexto, { color: foraDaFaixaQ1Q3 ? CORES.amareloAlerta : CORES.verde }]}>
+                    📊 Faixa típica ({faixaQ1Q3.totalRegistros} serv.): {faixaQ1Q3.q1}h–{faixaQ1Q3.q3}h/pç (Valor típico: {faixaQ1Q3.mediana}h/pç · Lote: {(faixaQ1Q3.q1 * qtdNum).toFixed(1)}h–{(faixaQ1Q3.q3 * qtdNum).toFixed(1)}h)
+                  </Text>
+                  <TouchableOpacity
+                    style={{ marginTop: 6, alignSelf: 'flex-start', backgroundColor: '#E0F2FE', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 }}
+                    onPress={() => {
+                      const porMaquina = Number((faixaQ1Q3.mediana / Math.max(1, idsMaquinasAtivas.length)).toFixed(2));
+                      setHorasPorMaquina((atual) => {
+                        const prox = { ...atual };
+                        for (const id of idsMaquinasAtivas) {
+                          prox[id] = String(porMaquina);
+                        }
+                        return prox;
+                      });
+                    }}
+                  >
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: CORES.azulPrincipal }}>
+                      ✨ Recomendar e aplicar ({faixaQ1Q3.mediana}h/peça)
+                    </Text>
+                  </TouchableOpacity>
+                </View>
               ) : (
                 <Text style={[styles.resumoLoteTexto, { marginTop: 4, color: CORES.textoSuave }]}>
-                  📊 Sem histórico suficiente para faixa Q1–Q3 deste serviço ({faixaQ1Q3.totalRegistros}/3 registros).
+                  📊 Sem histórico suficiente para recomendação automática deste serviço ({faixaQ1Q3.totalRegistros}/3 registros).
                 </Text>
               )}
             </View>
@@ -538,7 +591,7 @@ export function OrcamentosTab({
             />
 
             <Text style={[estilosComuns.rotuloCampo, { marginTop: 8 }]}>
-              Justificativa {foraDaFaixaQ1Q3 ? '(obrigatória — fora de Q1–Q3)' : '(opcional)'}
+              Justificativa {foraDaFaixaQ1Q3 ? '(obrigatória — fora da faixa típica)' : '(opcional)'}
             </Text>
             <TextInput
               style={[
@@ -549,7 +602,7 @@ export function OrcamentosTab({
               onChangeText={setJustificativa}
               placeholder={
                 foraDaFaixaQ1Q3
-                  ? 'Explique o motivo de estar fora da faixa Q1–Q3...'
+                  ? 'Explique o motivo de estar fora da faixa típica...'
                   : 'Observação sobre a estimativa (opcional)'
               }
             />

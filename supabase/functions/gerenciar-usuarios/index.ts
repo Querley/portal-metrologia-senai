@@ -47,6 +47,144 @@ Deno.serve(async (requisicao) => {
   const empresaNome = String(entrada.empresa ?? '').trim();
   const cnpj = String(entrada.cnpj ?? '').replace(/\D/g, '');
   const cargo = String(entrada.cargo ?? '').trim();
+
+  if (acao === 'remover_equipe') {
+    const usuarioId = String(entrada.usuario_id ?? '');
+    if (!/^[0-9a-f-]{36}$/i.test(usuarioId)) return resposta({ erro: 'Usuário inválido.' }, 400);
+    if (usuarioId === identidade.user.id) return resposta({ erro: 'Você não pode remover seu próprio acesso.' }, 400);
+    const { error: erroRemover } = await admin
+      .from('perfis')
+      .update({ perfil_interno: null })
+      .eq('usuario_id', usuarioId)
+      .eq('origem_ativa', 'demonstracao');
+    if (erroRemover) return resposta({ erro: erroRemover.message }, 500);
+    await admin.from('auditoria').insert({
+      origem: 'demonstracao',
+      usuario_id: identidade.user.id,
+      acao: 'remover_equipe',
+      entidade: 'perfis',
+      entidade_id: usuarioId,
+      dados: {},
+    });
+    return resposta({ mensagem: 'Membro removido da equipe interna.' });
+  }
+
+  if (acao === 'recusar_solicitacao_publica') {
+    const solPubId = String(entrada.solicitacao_publica_id ?? '');
+    if (!/^[0-9a-f-]{36}$/i.test(solPubId)) return resposta({ erro: 'Solicitação inválida.' }, 400);
+    const { error: erroDesc } = await admin
+      .from('solicitacoes_publicas')
+      .update({ estado: 'descartada' })
+      .eq('id', solPubId)
+      .eq('origem', 'demonstracao')
+      .eq('estado', 'recebida');
+    if (erroDesc) return resposta({ erro: erroDesc.message }, 500);
+    await admin.from('auditoria').insert({
+      origem: 'demonstracao',
+      usuario_id: identidade.user.id,
+      acao: 'recusar_solicitacao_publica',
+      entidade: 'solicitacoes_publicas',
+      entidade_id: solPubId,
+      dados: {},
+    });
+    return resposta({ mensagem: 'Solicitação pública recusada/descartada.' });
+  }
+
+  if (acao === 'aceitar_solicitacao_publica') {
+    const solPubId = String(entrada.solicitacao_publica_id ?? '');
+    if (!/^[0-9a-f-]{36}$/i.test(solPubId)) return resposta({ erro: 'Solicitação inválida.' }, 400);
+    const { data: sp, error: erroSp } = await admin
+      .from('solicitacoes_publicas')
+      .select('*')
+      .eq('id', solPubId)
+      .eq('origem', 'demonstracao')
+      .maybeSingle();
+    if (erroSp || !sp) return resposta({ erro: 'Solicitação pública não encontrada.' }, 404);
+    if (sp.estado !== 'recebida') return resposta({ erro: 'Esta solicitação já foi processada.' }, 409);
+
+    const emailSol = String(sp.email_normalizado || sp.email || '').trim().toLowerCase();
+    const nomeSol = String(sp.nome || 'Contato').trim();
+    const empresaSol = String(sp.empresa || 'Empresa').trim();
+    const cnpjSol = String(sp.cnpj || '').replace(/\D/g, '');
+
+    let usuarioClienteId: string | null = null;
+    const { data: listaUsers } = await admin.auth.admin.listUsers({ page: 1, perPage: 200 });
+    const existente = listaUsers?.users?.find((u) => (u.email ?? '').toLowerCase() === emailSol);
+    if (existente) {
+      usuarioClienteId = existente.id;
+    } else {
+      const origem = requisicao.headers.get('Origin');
+      const redirectTo = origem?.startsWith('http') ? `${origem}/portal?definir=senha` : undefined;
+      const { data: convite, error: erroConvite } = await admin.auth.admin.inviteUserByEmail(emailSol, {
+        redirectTo,
+        data: { nome: nomeSol, origem: 'demonstracao' },
+      });
+      if (erroConvite || !convite.user) {
+        return resposta({ erro: erroConvite?.message ?? 'Não foi possível criar a conta do cliente.' }, 409);
+      }
+      usuarioClienteId = convite.user.id;
+    }
+
+    await admin.from('perfis').upsert({
+      usuario_id: usuarioClienteId,
+      nome: nomeSol,
+      perfil_interno: null,
+      origem_ativa: 'demonstracao',
+      cargo_profissional: 'Solicitante',
+      ...(cnpjSol ? { cnpj_empregador_sintetico: cnpjSol } : {}),
+    });
+
+    let { data: emp } = await admin
+      .from('empresas')
+      .select('id')
+      .eq('origem', 'demonstracao')
+      .eq('documento_cifrado', `DEMONSTRACAO:${cnpjSol}`)
+      .maybeSingle();
+    if (!emp) {
+      const porNome = await admin
+        .from('empresas')
+        .select('id')
+        .eq('origem', 'demonstracao')
+        .ilike('razao_social', empresaSol)
+        .maybeSingle();
+      emp = porNome.data;
+    }
+    if (!emp) {
+      const criada = await admin
+        .from('empresas')
+        .insert({ origem: 'demonstracao', razao_social: empresaSol, documento_cifrado: `DEMONSTRACAO:${cnpjSol || solPubId.slice(0, 8)}` })
+        .select('id')
+        .single();
+      if (criada.error || !criada.data) return resposta({ erro: 'Erro ao cadastrar empresa.' }, 500);
+      emp = criada.data;
+    }
+
+    await admin.from('vinculos_empresa').upsert(
+      {
+        empresa_id: emp.id,
+        usuario_id: usuarioClienteId,
+        perfil: 'gestor_empresa',
+        aprovado_em: new Date().toISOString(),
+        aprovado_por: identidade.user.id,
+        unico_ativo: true,
+        cargo: 'Solicitante',
+      },
+      { onConflict: 'empresa_id,usuario_id' },
+    );
+
+    const { data: vincId, error: erroVinc } = await sessao.rpc('vincular_solicitacao_publica_cliente_existente', {
+      solicitacao_publica: solPubId,
+    });
+    if (erroVinc) {
+      return resposta({ erro: erroVinc.message || 'Conta criada, mas erro ao vincular solicitação.' }, 500);
+    }
+
+    return resposta({
+      solicitacao_id: vincId,
+      mensagem: 'Solicitação aceita! Conta do cliente criada/vinculada.',
+    });
+  }
+
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return resposta({ erro: 'Informe um e-mail válido.' }, 400);
   if (nome.length < 2 || nome.length > 120) return resposta({ erro: 'Informe um nome entre 2 e 120 caracteres.' }, 400);
   if (acao === 'atualizar_cliente') {
@@ -79,8 +217,11 @@ Deno.serve(async (requisicao) => {
     return resposta({ mensagem: 'Dados da conta atualizados e auditados.' });
   }
   if (!['cliente', 'tecnico', 'validador', 'administrador'].includes(tipo)) return resposta({ erro: 'Tipo de conta inválido.' }, 400);
-  if (empresaNome.length < 2 || empresaNome.length > 180) return resposta({ erro: 'Informe a empresa entre 2 e 180 caracteres.' }, 400);
-  if (!cnpjValido(cnpj)) return resposta({ erro: 'Informe um CNPJ válido para a empresa.' }, 400);
+  const ehEquipe = tipo !== 'cliente';
+  if (!ehEquipe) {
+    if (empresaNome.length < 2 || empresaNome.length > 180) return resposta({ erro: 'Informe a empresa entre 2 e 180 caracteres.' }, 400);
+    if (!cnpjValido(cnpj)) return resposta({ erro: 'Informe um CNPJ válido para a empresa.' }, 400);
+  }
   if (cargo.length < 2 || cargo.length > 120) return resposta({ erro: 'Informe o cargo ou função entre 2 e 120 caracteres.' }, 400);
 
   const origem = requisicao.headers.get('Origin');
