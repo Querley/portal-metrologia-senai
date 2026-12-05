@@ -1,4 +1,4 @@
-const PORTAL_URL_PADRAO = 'https://portal-metrologia-senai.vercel.app';
+const PORTAL_URL_PADRAO = 'https://portal-metrologia-senai.querleyjuniorodrigue.chatgpt.site';
 
 export function obterPortalUrlBase(): string {
   const envUrl =
