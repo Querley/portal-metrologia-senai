@@ -693,12 +693,64 @@ export function ConhecimentoTab({
             </View>
           ) : (
             <View style={styles.caixaLicao}>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 6 }}>
+                {[
+                  'Calibrar equipamento antes do lote',
+                  'Padronizar fixação para reduzir setup',
+                  'Validar modelo CAD antes de orçar',
+                  'Ajustar estimativa pela complexidade da peça',
+                ].map((sugestao) => (
+                  <TouchableOpacity
+                    key={sugestao}
+                    style={[
+                      estilosComuns.chip,
+                      resumos[ind.execucao_id] === sugestao && estilosComuns.chipAtivo,
+                      { marginRight: 6 },
+                    ]}
+                    onPress={() => setResumos((a) => ({ ...a, [ind.execucao_id]: sugestao }))}
+                  >
+                    <Text
+                      style={[
+                        estilosComuns.chipTexto,
+                        resumos[ind.execucao_id] === sugestao && estilosComuns.chipTextoAtivo,
+                      ]}
+                    >
+                      {sugestao}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
               <TextInput
                 style={estilosComuns.input}
                 value={resumos[ind.execucao_id] ?? ''}
                 onChangeText={(txt) => setResumos((a) => ({ ...a, [ind.execucao_id]: txt }))}
                 placeholder="Registrar lição aprendida (mín. 5 caracteres)..."
               />
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 6 }}>
+                {['fixacao', 'cad', 'tolerancia', 'calibracao', 'retrabalho', 'escopo', 'prazo', 'equipamento'].map(
+                  (tag) => {
+                    const atuais = (assuntos[ind.execucao_id] ?? '')
+                      .split(',')
+                      .map((s) => s.trim())
+                      .filter(Boolean);
+                    const ativo = atuais.includes(tag);
+                    return (
+                      <TouchableOpacity
+                        key={tag}
+                        style={[estilosComuns.chip, ativo && estilosComuns.chipAtivo, { marginRight: 6 }]}
+                        onPress={() => {
+                          const prox = ativo ? atuais.filter((t) => t !== tag) : [...atuais, tag];
+                          setAssuntos((a) => ({ ...a, [ind.execucao_id]: prox.join(', ') }));
+                        }}
+                      >
+                        <Text style={[estilosComuns.chipTexto, ativo && estilosComuns.chipTextoAtivo]}>
+                          {ativo ? `✓ ${tag}` : `+ ${tag}`}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  },
+                )}
+              </ScrollView>
               <TextInput
                 style={[estilosComuns.input, { marginTop: 6 }]}
                 value={assuntos[ind.execucao_id] ?? ''}

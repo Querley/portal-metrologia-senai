@@ -102,6 +102,21 @@ const AREAS_TECNOLOGICAS = [
 
 type AbaPublica = 'inicio' | 'catalogo' | 'solicitar' | 'chatbot';
 
+function normalizarPrazoServicoParaDataIso(valor: string): string {
+  const limpo = valor.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(limpo)) return limpo;
+  const br = limpo.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (br) return `${br[3]}-${br[2]}-${br[1]}`;
+  const numMatch = limpo.match(/^(\d{1,4})\s*(?:d|dias?)?$/i);
+  if (numMatch) {
+    const dias = Number(numMatch[1]);
+    if (Number.isFinite(dias) && dias >= 0 && dias <= 3650) {
+      return new Date(Date.now() + Math.round(dias) * 86_400_000).toISOString().slice(0, 10);
+    }
+  }
+  return new Date(Date.now() + 15 * 86_400_000).toISOString().slice(0, 10);
+}
+
 export function PublicAreaScreen({ aoIrParaLogin }: { aoIrParaLogin: () => void }) {
   const [idioma, setIdioma] = useState<IdiomaPublico>('pt-BR');
   const [aba, setAba] = useState<AbaPublica>('inicio');
@@ -139,6 +154,7 @@ export function PublicAreaScreen({ aoIrParaLogin }: { aoIrParaLogin: () => void 
   const [necessidade, setNecessidade] = useState<string>(necessidadesCliente[0].valor);
   const [material, setMaterial] = useState<string>(MATERIAIS_PECA[0]);
   const [quantidade, setQuantidade] = useState('1');
+  const [prazoDesejado, setPrazoDesejado] = useState('15');
   const [prazoPagamento, setPrazoPagamento] = useState('30');
   const [descricao, setDescricao] = useState('');
   const [erroForm, setErroForm] = useState('');
@@ -197,7 +213,7 @@ export function PublicAreaScreen({ aoIrParaLogin }: { aoIrParaLogin: () => void 
           necessidade_personalizada: '',
           material,
           quantidade: String(Math.max(1, Number(quantidade) || 1)),
-          prazo_servico: '',
+          prazo_servico: normalizarPrazoServicoParaDataIso(prazoDesejado),
           prazo_pagamento_dias: String(Math.max(1, Number(prazoPagamento) || 30)),
           descricao: descricao.trim(),
         },
@@ -717,6 +733,29 @@ export function PublicAreaScreen({ aoIrParaLogin }: { aoIrParaLogin: () => void 
                       />
                     </View>
                   </View>
+
+                  <Text style={[estilosComuns.label, { marginTop: 8 }]}>
+                    {t('Prazo desejado (entrega em dias ou AAAA-MM-DD)')}
+                  </Text>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginVertical: 6 }}>
+                    {['7', '15', '30', '45'].map((d) => (
+                      <TouchableOpacity
+                        key={d}
+                        style={[styles.chipSetor, prazoDesejado === d && styles.chipSetorAtivo]}
+                        onPress={() => setPrazoDesejado(d)}
+                      >
+                        <Text style={[styles.chipSetorTexto, prazoDesejado === d && styles.chipSetorTextoAtivo]}>
+                          {d} {t('dias')}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </ScrollView>
+                  <TextInput
+                    style={estilosComuns.input}
+                    value={prazoDesejado}
+                    onChangeText={setPrazoDesejado}
+                    placeholder="15 ou 2026-12-30"
+                  />
 
                   <Text style={estilosComuns.label}>{t('Descreva o desafio')}</Text>
                   <TextInput

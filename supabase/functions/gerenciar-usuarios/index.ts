@@ -104,8 +104,8 @@ Deno.serve(async (requisicao) => {
 
     const emailSol = String(sp.email_normalizado || sp.email || '').trim().toLowerCase();
     const nomeSol = String(sp.nome || 'Contato').trim();
-    const empresaSol = String(sp.empresa || 'Empresa').trim();
-    const cnpjSol = String(sp.cnpj || '').replace(/\D/g, '');
+    const empresaSol = String(sp.empresa_nome || sp.empresa || 'Empresa').trim();
+    const cnpjSol = String(sp.cnpj_sintetico || sp.cnpj || '').replace(/\D/g, '');
 
     let usuarioClienteId: string | null = null;
     const { data: listaUsers } = await admin.auth.admin.listUsers({ page: 1, perPage: 200 });
@@ -226,13 +226,34 @@ Deno.serve(async (requisicao) => {
 
   const origem = requisicao.headers.get('Origin');
   const redirectTo = origem?.startsWith('http') ? `${origem}/portal?definir=senha` : undefined;
-  const { data: convite, error: erroConvite } = await admin.auth.admin.inviteUserByEmail(email, { redirectTo, data: { nome, origem: 'demonstracao' } });
-  if (erroConvite || !convite.user) return resposta({ erro: erroConvite?.message ?? 'Não foi possível criar o convite.' }, 409);
+  let usuarioId: string | null = null;
+  let mensagemConvite = 'Convite enviado! O usuário definirá a senha pelo e-mail recebido.';
 
-  const usuarioId = convite.user.id;
+  const { data: convite, error: erroConvite } = await admin.auth.admin.inviteUserByEmail(email, { redirectTo, data: { nome, origem: 'demonstracao' } });
+  if (!erroConvite && convite.user) {
+    usuarioId = convite.user.id;
+  } else {
+    const { data: listaUsers } = await admin.auth.admin.listUsers({ page: 1, perPage: 200 });
+    const existente = listaUsers?.users?.find((u) => (u.email ?? '').toLowerCase() === email);
+    if (!existente) {
+      return resposta({ erro: erroConvite?.message ?? 'Não foi possível criar o convite.' }, 409);
+    }
+    usuarioId = existente.id;
+    await admin.auth.admin.updateUserById(usuarioId, { user_metadata: { nome, origem: 'demonstracao' } });
+    await sessao.auth.resetPasswordForEmail(email, { redirectTo });
+    mensagemConvite = 'Usuário reativado! Um e-mail foi enviado para definir a senha.';
+  }
+
   const perfilInterno = tipo === 'cliente' ? null : tipo;
-  const { error: erroPerfil } = await admin.from('perfis').upsert({ usuario_id: usuarioId, nome, perfil_interno: perfilInterno, origem_ativa: 'demonstracao', cargo_profissional: cargo, cnpj_empregador_sintetico: cnpj });
-  if (erroPerfil) return resposta({ erro: 'O convite foi criado, mas o perfil não pôde ser configurado.' }, 500);
+  const { error: erroPerfil } = await admin.from('perfis').upsert({
+    usuario_id: usuarioId,
+    nome,
+    perfil_interno: perfilInterno,
+    origem_ativa: 'demonstracao',
+    cargo_profissional: cargo,
+    cnpj_empregador_sintetico: cnpj || null,
+  });
+  if (erroPerfil) return resposta({ erro: `O convite foi criado, mas o perfil não pôde ser configurado: ${erroPerfil.message}` }, 500);
 
   if (tipo === 'cliente') {
     let { data: empresa } = await admin.from('empresas').select('id').eq('origem', 'demonstracao').eq('documento_cifrado', `DEMONSTRACAO:${cnpj}`).maybeSingle();
@@ -249,6 +270,6 @@ Deno.serve(async (requisicao) => {
     if (erroVinculo) return resposta({ erro: 'O convite foi criado, mas o vínculo com a empresa falhou.' }, 500);
   }
 
-  await admin.from('auditoria').insert({ origem: 'demonstracao', usuario_id: identidade.user.id, acao: 'convidar_usuario', entidade: 'perfis', entidade_id: usuarioId, dados: { tipo, empresa: empresaNome, cnpj_final: cnpj.slice(-4), cargo } });
-  return resposta({ usuario_id: usuarioId, mensagem: 'Convite enviado. O usuário definirá a senha pelo e-mail recebido.' });
+  await admin.from('auditoria').insert({ origem: 'demonstracao', usuario_id: identidade.user.id, acao: 'convidar_usuario', entidade: 'perfis', entidade_id: usuarioId, dados: { tipo, empresa: empresaNome || 'SENAI / ZEISS', cnpj_final: cnpj ? cnpj.slice(-4) : null, cargo } });
+  return resposta({ usuario_id: usuarioId, mensagem: mensagemConvite });
 });

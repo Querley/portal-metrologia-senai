@@ -430,6 +430,33 @@ export function ExecucoesTab({
 
                   {retornoAberto === `${exec.execucao_id}:${etapa.id}` && etapa.id ? (
                     <View style={{ marginTop: 8 }}>
+                      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 6 }}>
+                        {[
+                          'Ajuste de medição necessário',
+                          'Informação técnica incompleta',
+                          'Nova inspeção / confirmação',
+                          'Revisão de relatório técnico',
+                        ].map((mot) => (
+                          <TouchableOpacity
+                            key={mot}
+                            style={[
+                              estilosComuns.chip,
+                              motivoRetorno === mot && estilosComuns.chipAtivo,
+                              { marginRight: 6 },
+                            ]}
+                            onPress={() => setMotivoRetorno(mot)}
+                          >
+                            <Text
+                              style={[
+                                estilosComuns.chipTexto,
+                                motivoRetorno === mot && estilosComuns.chipTextoAtivo,
+                              ]}
+                            >
+                              {mot}
+                            </Text>
+                          </TouchableOpacity>
+                        ))}
+                      </ScrollView>
                       <TextInput
                         style={estilosComuns.input}
                         value={motivoRetorno}
@@ -511,12 +538,37 @@ export function ExecucoesTab({
                       </TouchableOpacity>
                     </View>
                     {(retrabalho || mudancaEscopo) && (
-                      <TextInput
-                        style={[estilosComuns.input, { marginBottom: 6 }]}
-                        value={causa}
-                        onChangeText={setCausa}
-                        placeholder="Causa principal..."
-                      />
+                      <View style={{ marginBottom: 6 }}>
+                        <Text style={estilosComuns.rotuloCampo}>Causa principal:</Text>
+                        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginVertical: 4 }}>
+                          {MOTIVOS_RETRABALHO.map((mot) => (
+                            <TouchableOpacity
+                              key={mot}
+                              style={[
+                                estilosComuns.chip,
+                                causa === mot && estilosComuns.chipAtivo,
+                                { marginRight: 6 },
+                              ]}
+                              onPress={() => setCausa(mot)}
+                            >
+                              <Text
+                                style={[
+                                  estilosComuns.chipTexto,
+                                  causa === mot && estilosComuns.chipTextoAtivo,
+                                ]}
+                              >
+                                {mot}
+                              </Text>
+                            </TouchableOpacity>
+                          ))}
+                        </ScrollView>
+                        <TextInput
+                          style={estilosComuns.input}
+                          value={causa}
+                          onChangeText={setCausa}
+                          placeholder="Descreva a causa principal..."
+                        />
+                      </View>
                     )}
                     <TextInput
                       style={[estilosComuns.input, { minHeight: 54 }]}
@@ -561,6 +613,33 @@ export function ExecucoesTab({
             {exec.fechamento_estado === 'em_validacao' && podeValidarFechamento && (
               <View style={styles.boxFechamento}>
                 <Text style={estilosComuns.rotuloCampo}>Fechamento aguardando validação</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 6 }}>
+                  {[
+                    'Horas realizadas divergentes',
+                    'Falta evidência / anexo técnico',
+                    'Causa do retrabalho incompleta',
+                    'Revisar observações finais',
+                  ].map((mot) => (
+                    <TouchableOpacity
+                      key={mot}
+                      style={[
+                        estilosComuns.chip,
+                        justificativaFechamento === mot && estilosComuns.chipAtivo,
+                        { marginRight: 6 },
+                      ]}
+                      onPress={() => setJustificativaFechamento(mot)}
+                    >
+                      <Text
+                        style={[
+                          estilosComuns.chipTexto,
+                          justificativaFechamento === mot && estilosComuns.chipTextoAtivo,
+                        ]}
+                      >
+                        {mot}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
                 <TextInput
                   style={[estilosComuns.input, { marginTop: 6 }]}
                   value={justificativaFechamento}

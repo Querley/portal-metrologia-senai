@@ -448,12 +448,14 @@ export function InternalLabScreen({
     if (!supabase) return;
     try {
       const protocolo = `DEM-SOL-${String(orc.solicitacao_codigo).padStart(4, '0')}`;
+      const tituloServico =
+        servicosOficiais.find((s) => s.slug === orc.servico_slug)?.titulo ?? orc.descricao;
       const bytes = gerarPdfPreProposta({
         protocolo,
         versao: orc.numero,
         empresa: orc.empresa_nome,
         destinatario: orc.destinatario ?? orc.empresa_nome,
-        servico: orc.descricao,
+        servico: tituloServico,
         descricao: orc.descricao,
         valor: formatarDinheiro(Number(orc.preco_final ?? 0)),
         prazoPagamentoDias: orc.prazo_pagamento_dias ?? 30,
@@ -903,6 +905,21 @@ export function InternalLabScreen({
     setAvisoOperacional(bloquear ? 'Empresa bloqueada!' : 'Empresa desbloqueada!');
   }
 
+  async function extrairErroEdge(data: unknown, error: unknown, fallback: string): Promise<string> {
+    const corpoErro = (data as { erro?: string } | null)?.erro;
+    if (corpoErro) return corpoErro;
+    const errObj = error as { message?: string; context?: { json?: () => Promise<{ erro?: string }> } } | null;
+    if (errObj?.context && typeof errObj.context.json === 'function') {
+      try {
+        const j = await errObj.context.json();
+        if (j?.erro) return j.erro;
+      } catch {
+        // ignora parse
+      }
+    }
+    return errObj?.message || fallback;
+  }
+
   async function convidarUsuarioAdmin(payload: {
     nome: string;
     email: string;
@@ -915,7 +932,7 @@ export function InternalLabScreen({
     if (!supabase) return false;
     const { data, error } = await supabase.functions.invoke('gerenciar-usuarios', { body: payload });
     if (error || (data as { erro?: string } | null)?.erro) {
-      setAvisoOperacional((data as { erro?: string } | null)?.erro || error?.message || 'Erro ao convidar usuário.');
+      setAvisoOperacional(await extrairErroEdge(data, error, 'Erro ao convidar usuário.'));
       return false;
     }
     await recarregarContexto(perfil);

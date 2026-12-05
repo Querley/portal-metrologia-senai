@@ -97,8 +97,13 @@ function comandoTexto(texto: string, x: number, y: number, tamanho: number, negr
 export function gerarPdfPreProposta(dados: DadosPdfPreProposta): Uint8Array {
   const linhasEmpresa = quebrarTexto(`Empresa: ${dados.empresa}`, 74).slice(0, 2);
   const linhasDestinatario = quebrarTexto(`Destinatario: ${dados.destinatario}`, 74).slice(0, 2);
-  const linhasServico = quebrarTexto(dados.servico, 56).slice(0, 3);
-  const linhasDescricao = quebrarTexto(dados.descricao, 82).slice(0, 6);
+  const servicoNorm = normalizarTexto(dados.servico);
+  const descricaoNorm = normalizarTexto(dados.descricao);
+  const textoServicoFinal =
+    !descricaoNorm || servicoNorm === descricaoNorm
+      ? dados.descricao || dados.servico
+      : `${dados.servico} - ${dados.descricao}`;
+  const linhasDescricao = quebrarTexto(textoServicoFinal, 82).slice(0, 7);
 
   const comandos = [
     'q 0.02 0.35 0.63 rg 0 760 595 82 re f Q',
@@ -125,16 +130,10 @@ export function gerarPdfPreProposta(dados: DadosPdfPreProposta): Uint8Array {
 
   yAtual -= 14;
   comandos.push(comandoTexto('SERVICO', 42, yAtual, 9, true, '0.02 0.35 0.63'));
-  yAtual -= 20;
-  for (const linha of linhasServico) {
-    comandos.push(comandoTexto(linha, 42, yAtual, 12, true));
-    yAtual -= 16;
-  }
-
-  yAtual -= 4;
+  yAtual -= 18;
   for (const linha of linhasDescricao) {
-    comandos.push(comandoTexto(linha, 42, yAtual, 9));
-    yAtual -= 14;
+    comandos.push(comandoTexto(linha, 42, yAtual, 10));
+    yAtual -= 15;
   }
 
   const topoCaixa = Math.min(480, yAtual - 12);

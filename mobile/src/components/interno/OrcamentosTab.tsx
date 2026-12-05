@@ -593,6 +593,33 @@ export function OrcamentosTab({
             <Text style={[estilosComuns.rotuloCampo, { marginTop: 8 }]}>
               Justificativa {foraDaFaixaQ1Q3 ? '(obrigatória — fora da faixa típica)' : '(opcional)'}
             </Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginVertical: 4 }}>
+              {[
+                'Peça com geometria complexa',
+                'Lote com alta repetibilidade',
+                'Setup especial de fixação',
+                'Escopo ampliado pelo cliente',
+              ].map((mot) => (
+                <TouchableOpacity
+                  key={mot}
+                  style={[
+                    estilosComuns.chip,
+                    justificativa === mot && estilosComuns.chipAtivo,
+                    { marginRight: 6 },
+                  ]}
+                  onPress={() => setJustificativa(mot)}
+                >
+                  <Text
+                    style={[
+                      estilosComuns.chipTexto,
+                      justificativa === mot && estilosComuns.chipTextoAtivo,
+                    ]}
+                  >
+                    {mot}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
             <TextInput
               style={[
                 estilosComuns.input,
