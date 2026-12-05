@@ -215,7 +215,16 @@ Deno.serve(async (requisicao) => {
     if (empresaNome.length < 2 || empresaNome.length > 180 || !cnpjValido(cnpj) || cargo.length < 2 || cargo.length > 120) return resposta({ erro: 'Revise empresa, CNPJ e cargo.' }, 400);
     const conflito = await admin.from('empresas').select('id').eq('origem', 'demonstracao').eq('documento_cifrado', `DEMONSTRACAO:${cnpj}`).neq('id', empresaId).maybeSingle();
     if (conflito.data) return resposta({ erro: 'Este CNPJ já pertence a outra empresa demonstrativa.' }, 409);
-    const identidadeAtualizada = await admin.auth.admin.updateUserById(usuarioId, { email, email_confirm: true, user_metadata: { nome, origem: 'demonstracao' } });
+    const { data: usuarioAtual } = await admin.auth.admin.getUserById(usuarioId);
+    const emailAnterior = (usuarioAtual?.user?.email ?? '').trim().toLowerCase();
+    const emailMudou = Boolean(emailAnterior && emailAnterior !== email);
+
+    const identidadeAtualizada = await admin.auth.admin.updateUserById(usuarioId, {
+      email,
+      email_confirm: true,
+      ...(emailMudou ? { password: crypto.randomUUID() + '!A1a' } : {}),
+      user_metadata: { nome, origem: 'demonstracao' },
+    });
     if (identidadeAtualizada.error) return resposta({ erro: identidadeAtualizada.error.message }, 409);
     const [empresaAtualizada, perfilAtualizado, vinculoAtualizado] = await Promise.all([
       admin.from('empresas').update({ razao_social: empresaNome, documento_cifrado: `DEMONSTRACAO:${cnpj}` }).eq('id', empresaId).eq('origem', 'demonstracao'),
@@ -223,8 +232,32 @@ Deno.serve(async (requisicao) => {
       admin.from('vinculos_empresa').update({ cargo }).eq('empresa_id', empresaId).eq('usuario_id', usuarioId).eq('unico_ativo', true),
     ]);
     if (empresaAtualizada.error || perfilAtualizado.error || vinculoAtualizado.error) return resposta({ erro: 'A identidade foi atualizada, mas os dados cadastrais não puderam ser concluídos.' }, 500);
-    await admin.from('auditoria').insert({ origem: 'demonstracao', usuario_id: identidade.user.id, acao: 'atualizar_cliente', entidade: 'empresas', entidade_id: empresaId, dados: { contato_usuario_id: usuarioId, email, cargo, cnpj_final: cnpj.slice(-4) } });
-    return resposta({ mensagem: 'Empresa, CNPJ e contato atualizados e auditados.' });
+
+    let msgFinal = 'Empresa, CNPJ e contato atualizados e auditados.';
+    if (emailMudou) {
+      await admin.auth.admin.signOut(usuarioId).catch(() => undefined);
+      const origem = requisicao.headers.get('Origin');
+      const redirectTo = origem?.startsWith('http') ? `${origem}/app-mobile?definir=senha` : undefined;
+      const { error: erroReset } = await sessao.auth.resetPasswordForEmail(
+        email,
+        redirectTo ? { redirectTo } : undefined,
+      );
+      if (erroReset) {
+        const { data: linkData } = await admin.auth.admin.generateLink({
+          type: 'recovery',
+          email,
+          options: redirectTo ? { redirectTo } : undefined,
+        });
+        const actionLink = linkData?.properties?.action_link;
+        msgFinal = actionLink
+          ? `E-mail alterado e acesso anterior revogado! Limite de e-mail atingido; link para o novo contato: ${actionLink}`
+          : 'E-mail alterado e acesso anterior revogado! O novo contato pode usar "Esqueci minha senha".';
+      } else {
+        msgFinal = 'Empresa e contato atualizados! Acesso anterior revogado e e-mail de nova senha enviado.';
+      }
+    }
+    await admin.from('auditoria').insert({ origem: 'demonstracao', usuario_id: identidade.user.id, acao: 'atualizar_cliente', entidade: 'empresas', entidade_id: empresaId, dados: { contato_usuario_id: usuarioId, email, email_alterado: emailMudou, cargo, cnpj_final: cnpj.slice(-4) } });
+    return resposta({ mensagem: msgFinal });
   }
   if (acao === 'atualizar') {
     const usuarioId = String(entrada.usuario_id ?? '');

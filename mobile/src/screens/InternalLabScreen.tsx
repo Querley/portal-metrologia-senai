@@ -948,6 +948,7 @@ export function InternalLabScreen({
   }): Promise<boolean> {
     const supabase = obterSupabaseMobile();
     if (!supabase) return false;
+    let ultimaMsg = 'Empresa e contatos atualizados!';
     for (const ct of payload.contatos) {
       const { data, error } = await supabase.functions.invoke('gerenciar-usuarios', {
         body: {
@@ -965,9 +966,12 @@ export function InternalLabScreen({
         setAvisoOperacional(await extrairErroEdge(data, error, 'Erro ao atualizar cliente.'));
         return false;
       }
+      if ((data as { mensagem?: string } | null)?.mensagem) {
+        ultimaMsg = String((data as { mensagem?: string }).mensagem);
+      }
     }
     await recarregarContexto(perfil);
-    setAvisoOperacional('Empresa e contatos atualizados!');
+    setAvisoOperacional(ultimaMsg);
     return true;
   }
 
