@@ -2068,14 +2068,19 @@ async function chamarGeminiTexto(apiKey: string, instrucaoSistema: string, pergu
   return json.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ?? null;
 }
 
-function resolverUrlApiChatbot(): string | null {
+function resolverUrlApiChatbot(): string {
   if (typeof window !== 'undefined' && window.location?.origin) {
     return `${window.location.origin}/api/chatbot`;
   }
   const baseEnv =
     typeof process !== 'undefined' ? process.env?.EXPO_PUBLIC_PORTAL_URL?.trim() : '';
   if (baseEnv) return `${baseEnv.replace(/\/$/, '')}/api/chatbot`;
-  return null;
+  const supabaseUrl =
+    (typeof process !== 'undefined' &&
+      (process.env?.EXPO_PUBLIC_SUPABASE_URL?.trim() ||
+        process.env?.NEXT_PUBLIC_SUPABASE_URL?.trim())) ||
+    'https://oddvwpqvkwudlmuegduq.supabase.co';
+  return `${supabaseUrl.replace(/\/$/, '')}/functions/v1/chatbot`;
 }
 
 function compactarContextoParaIa(contexto: ContextoOperacionalLaboratorio, pergunta: string) {
