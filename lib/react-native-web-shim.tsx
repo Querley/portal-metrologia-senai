@@ -516,6 +516,13 @@ export const Linking = {
   },
 };
 
+export const AppState = {
+  currentState: 'active',
+  addEventListener(_tipo: string, _ouvinte: (estado: string) => void) {
+    return { remove: () => {} };
+  },
+};
+
 export function registerRootComponent(componente: unknown): void {
   void componente;
 }
