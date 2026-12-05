@@ -962,7 +962,7 @@ export function InternalLabScreen({
         },
       });
       if (error || (data as { erro?: string } | null)?.erro) {
-        setAvisoOperacional((data as { erro?: string } | null)?.erro || error?.message || 'Erro ao atualizar cliente.');
+        setAvisoOperacional(await extrairErroEdge(data, error, 'Erro ao atualizar cliente.'));
         return false;
       }
     }
@@ -978,7 +978,7 @@ export function InternalLabScreen({
       body: { acao: 'remover_equipe', usuario_id: usuarioId },
     });
     if (error || (data as { erro?: string } | null)?.erro) {
-      setAvisoOperacional((data as { erro?: string } | null)?.erro || error?.message || 'Erro ao remover membro.');
+      setAvisoOperacional(await extrairErroEdge(data, error, 'Erro ao remover membro.'));
       return false;
     }
     await recarregarContexto(perfil);
@@ -993,7 +993,7 @@ export function InternalLabScreen({
       body: { acao: 'aceitar_solicitacao_publica', solicitacao_publica_id: solPubId },
     });
     if (error || (data as { erro?: string } | null)?.erro) {
-      setAvisoOperacional((data as { erro?: string } | null)?.erro || error?.message || 'Erro ao aceitar solicitação.');
+      setAvisoOperacional(await extrairErroEdge(data, error, 'Erro ao aceitar solicitação.'));
       return;
     }
     await recarregarContexto(perfil);
@@ -1007,7 +1007,7 @@ export function InternalLabScreen({
       body: { acao: 'recusar_solicitacao_publica', solicitacao_publica_id: solPubId },
     });
     if (error || (data as { erro?: string } | null)?.erro) {
-      setAvisoOperacional((data as { erro?: string } | null)?.erro || error?.message || 'Erro ao recusar solicitação.');
+      setAvisoOperacional(await extrairErroEdge(data, error, 'Erro ao recusar solicitação.'));
       return;
     }
     await recarregarContexto(perfil);

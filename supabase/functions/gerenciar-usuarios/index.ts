@@ -108,6 +108,7 @@ Deno.serve(async (requisicao) => {
     const cnpjSol = String(sp.cnpj_sintetico || sp.cnpj || '').replace(/\D/g, '');
 
     let usuarioClienteId: string | null = null;
+    let linkSenhaFallback: string | null = null;
     const { data: listaUsers } = await admin.auth.admin.listUsers({ page: 1, perPage: 200 });
     const existente = listaUsers?.users?.find((u) => (u.email ?? '').toLowerCase() === emailSol);
     if (existente) {
@@ -119,10 +120,27 @@ Deno.serve(async (requisicao) => {
         redirectTo,
         data: { nome: nomeSol, origem: 'demonstracao' },
       });
-      if (erroConvite || !convite.user) {
+      if (!erroConvite && convite.user) {
+        usuarioClienteId = convite.user.id;
+      } else if (erroConvite && /rate\s*limit|email/i.test(erroConvite.message)) {
+        const { data: criado, error: erroCreate } = await admin.auth.admin.createUser({
+          email: emailSol,
+          email_confirm: true,
+          user_metadata: { nome: nomeSol, origem: 'demonstracao' },
+        });
+        if (erroCreate || !criado.user) {
+          return resposta({ erro: erroCreate?.message ?? erroConvite.message }, 409);
+        }
+        usuarioClienteId = criado.user.id;
+        const { data: linkData } = await admin.auth.admin.generateLink({
+          type: 'recovery',
+          email: emailSol,
+          options: redirectTo ? { redirectTo } : undefined,
+        });
+        linkSenhaFallback = linkData?.properties?.action_link ?? null;
+      } else {
         return resposta({ erro: erroConvite?.message ?? 'Não foi possível criar a conta do cliente.' }, 409);
       }
-      usuarioClienteId = convite.user.id;
     }
 
     await admin.from('perfis').upsert({
@@ -181,7 +199,10 @@ Deno.serve(async (requisicao) => {
 
     return resposta({
       solicitacao_id: vincId,
-      mensagem: 'Solicitação aceita! Conta do cliente criada/vinculada.',
+      link_senha: linkSenhaFallback,
+      mensagem: linkSenhaFallback
+        ? `Solicitação aceita e conta criada! Limite de e-mail do Supabase atingido; link para definir senha: ${linkSenhaFallback}`
+        : 'Solicitação aceita! Conta do cliente criada/vinculada e e-mail enviado.',
     });
   }
 
@@ -232,6 +253,32 @@ Deno.serve(async (requisicao) => {
   const { data: convite, error: erroConvite } = await admin.auth.admin.inviteUserByEmail(email, { redirectTo, data: { nome, origem: 'demonstracao' } });
   if (!erroConvite && convite.user) {
     usuarioId = convite.user.id;
+  } else if (erroConvite && /rate\s*limit|email/i.test(erroConvite.message)) {
+    const { data: listaUsers } = await admin.auth.admin.listUsers({ page: 1, perPage: 200 });
+    const existente = listaUsers?.users?.find((u) => (u.email ?? '').toLowerCase() === email);
+    if (existente) {
+      usuarioId = existente.id;
+      await admin.auth.admin.updateUserById(usuarioId, { user_metadata: { nome, origem: 'demonstracao' } });
+    } else {
+      const { data: criado, error: erroCreate } = await admin.auth.admin.createUser({
+        email,
+        email_confirm: true,
+        user_metadata: { nome, origem: 'demonstracao' },
+      });
+      if (erroCreate || !criado.user) {
+        return resposta({ erro: erroCreate?.message ?? erroConvite.message }, 409);
+      }
+      usuarioId = criado.user.id;
+    }
+    const { data: linkData } = await admin.auth.admin.generateLink({
+      type: 'recovery',
+      email,
+      options: redirectTo ? { redirectTo } : undefined,
+    });
+    const actionLink = linkData?.properties?.action_link;
+    mensagemConvite = actionLink
+      ? `Conta criada! Limite de e-mail do Supabase atingido; link para definir senha: ${actionLink}`
+      : 'Conta criada! (Limite de e-mail do Supabase atingido; use "Esqueci minha senha" no login).';
   } else {
     const { data: listaUsers } = await admin.auth.admin.listUsers({ page: 1, perPage: 200 });
     const existente = listaUsers?.users?.find((u) => (u.email ?? '').toLowerCase() === email);
