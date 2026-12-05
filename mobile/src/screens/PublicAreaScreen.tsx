@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Linking,
   Modal,
   ScrollView,
   StyleSheet,
@@ -160,6 +161,7 @@ export function PublicAreaScreen({ aoIrParaLogin }: { aoIrParaLogin: () => void 
   const [erroForm, setErroForm] = useState('');
   const [protocoloGerado, setProtocoloGerado] = useState('');
   const [enviandoForm, setEnviandoForm] = useState(false);
+  const [emailCopiado, setEmailCopiado] = useState(false);
 
   // Estado do Chatbot Público (somente informações do lab, eventos, equipamentos e serviços)
   const [perguntaChat, setPerguntaChat] = useState('');
@@ -779,6 +781,85 @@ export function PublicAreaScreen({ aoIrParaLogin }: { aoIrParaLogin: () => void 
                   </TouchableOpacity>
                 </>
               )}
+            </View>
+
+            {/* Outro canal: envio direto por e-mail */}
+            <View style={estilosComuns.cartao}>
+              <Text style={estilosComuns.sobrelinha}>{t('OUTRO CANAL')}</Text>
+              <Text style={estilosComuns.tituloSecao}>
+                {t('Também é possível enviar por e-mail')}
+              </Text>
+              <Text style={[estilosComuns.paragrafo, { marginBottom: 12 }]}>
+                {t(
+                  'Se preferir, descreva sua necessidade e envie os arquivos diretamente à equipe. Mensagens por e-mail não geram protocolo automaticamente; o laboratório fará a triagem e orientará o próximo passo.',
+                )}
+              </Text>
+
+              <View
+                style={{
+                  borderWidth: 1,
+                  borderColor: CORES.borda,
+                  borderRadius: 10,
+                  padding: 12,
+                  backgroundColor: '#F8FAFC',
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: 14,
+                    fontWeight: '800',
+                    color: CORES.azulEscuro,
+                    marginBottom: 10,
+                  }}
+                >
+                  cem.senaizeiss@fieg.com.br
+                </Text>
+
+                <TouchableOpacity
+                  style={[estilosComuns.botaoPrimario, { marginBottom: 8 }]}
+                  onPress={() =>
+                    void Linking.openURL(
+                      'mailto:cem.senaizeiss@fieg.com.br?subject=Solicita%C3%A7%C3%A3o%20de%20Metrologia%20-%20Portal%20SENAI%2FZEISS',
+                    )
+                  }
+                >
+                  <Text style={estilosComuns.botaoPrimarioTexto}>
+                    ✉️ {t('Abrir aplicativo')}
+                  </Text>
+                </TouchableOpacity>
+
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <TouchableOpacity
+                    style={[estilosComuns.botaoSecundario, { flex: 1 }]}
+                    onPress={() =>
+                      void Linking.openURL(
+                        'https://mail.google.com/mail/?view=cm&to=cem.senaizeiss@fieg.com.br&su=Solicita%C3%A7%C3%A3o%20de%20Metrologia%20-%20Portal%20SENAI%2FZEISS',
+                      )
+                    }
+                  >
+                    <Text style={estilosComuns.botaoSecundarioTexto}>
+                      ↗ {t('Abrir Gmail')}
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[estilosComuns.botaoSecundario, { paddingHorizontal: 14 }]}
+                    onPress={() => {
+                      if (
+                        typeof navigator !== 'undefined' &&
+                        navigator.clipboard?.writeText
+                      ) {
+                        void navigator.clipboard.writeText('cem.senaizeiss@fieg.com.br');
+                      }
+                      setEmailCopiado(true);
+                      setTimeout(() => setEmailCopiado(false), 2500);
+                    }}
+                  >
+                    <Text style={estilosComuns.botaoSecundarioTexto}>
+                      {emailCopiado ? `✓ ${t('Copiado!')}` : `📋 ${t('Copiar')}`}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
             </View>
           </ScrollView>
         )}
