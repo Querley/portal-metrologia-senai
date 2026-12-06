@@ -216,14 +216,18 @@ export function InternalLabScreen({
         void recarregarContexto(perfil);
       }
     };
-    if (typeof window !== 'undefined') {
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
       window.addEventListener('focus', aoFocar);
+    }
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
       document.addEventListener('visibilitychange', aoVisivel);
     }
     return () => {
       sub.remove();
-      if (typeof window !== 'undefined') {
+      if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
         window.removeEventListener('focus', aoFocar);
+      }
+      if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
         document.removeEventListener('visibilitychange', aoVisivel);
       }
     };

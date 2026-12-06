@@ -20,7 +20,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
+    if (typeof window !== 'undefined' && window.location?.href) {
       const href = window.location.href;
       if (href.includes('definir=senha') || href.includes('type=recovery') || href.includes('type=invite')) {
         setModoDefinirSenha(true);

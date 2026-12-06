@@ -165,9 +165,9 @@ export function LoginScreen({
       }
 
       const { data: sessaoAtual } = await supabase.auth.getSession();
-      if (!sessaoAtual.session && typeof window !== 'undefined') {
-        const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
-        const searchParams = new URLSearchParams(window.location.search);
+      if (!sessaoAtual.session && typeof window !== 'undefined' && window.location) {
+        const hashParams = new URLSearchParams((window.location.hash ?? '').replace(/^#/, ''));
+        const searchParams = new URLSearchParams(window.location.search ?? '');
         const accessToken = hashParams.get('access_token');
         const refreshToken = hashParams.get('refresh_token');
         const tokenHash = searchParams.get('token_hash') || hashParams.get('token_hash');
