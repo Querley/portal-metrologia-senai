@@ -6,6 +6,7 @@ import type { PerfilInterno } from '@lib/contratos';
 import { podeConsultarCustos } from '@lib/custos-equipamento';
 import { rotuloNecessidadeCliente } from '@lib/solicitacao';
 import { CORES, estilosComuns } from '../../theme';
+import { DonutChartNativo } from './DonutChartNativo';
 
 type FatiaPizza = {
   rotulo: string;
@@ -93,10 +94,11 @@ function GraficoPizza({
             </View>
           </View>
         ) : (
-          <View style={styles.anelNativo}>
-            <Text style={styles.centroValor}>{centroValor}</Text>
-            <Text style={styles.centroRotulo}>{centroRotulo}</Text>
-          </View>
+          <DonutChartNativo
+            fatias={fatias}
+            centroValor={centroValor}
+            centroRotulo={centroRotulo}
+          />
         )}
 
         {/* Legenda clicável */}

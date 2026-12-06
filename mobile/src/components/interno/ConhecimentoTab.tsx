@@ -13,6 +13,7 @@ import { podeConsultarCustos } from '@lib/custos-equipamento';
 import { quartis } from '@lib/recomendacao';
 import { servicosOficiais } from '@lib/servicos';
 import { CORES, estilosComuns } from '../../theme';
+import { DonutChartNativo } from './DonutChartNativo';
 import type { ServicoCatalogoDb } from './OrcamentosTab';
 
 function MiniPizzaConhecimento({
@@ -93,10 +94,11 @@ function MiniPizzaConhecimento({
             </View>
           </View>
         ) : (
-          <View style={styles.anelNativo}>
-            <Text style={styles.centroValor}>{centroValor}</Text>
-            <Text style={styles.centroRotulo}>{centroRotulo}</Text>
-          </View>
+          <DonutChartNativo
+            fatias={fatias}
+            centroValor={centroValor}
+            centroRotulo={centroRotulo}
+          />
         )}
         <View style={{ flex: 1, gap: 6 }}>
           {fatias.map((f) => {
