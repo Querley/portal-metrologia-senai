@@ -16,7 +16,10 @@ export default function App() {
   const [modoDefinirSenha, setModoDefinirSenha] = useState(false);
 
   useEffect(() => {
-    void inicializarNotificacoesMobile();
+    const timer = setTimeout(() => {
+      void inicializarNotificacoesMobile();
+    }, 1000);
+    return () => clearTimeout(timer);
   }, []);
 
   useEffect(() => {

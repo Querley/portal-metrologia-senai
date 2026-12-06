@@ -16,30 +16,29 @@ function garantirHandler(): void {
 }
 
 export async function inicializarNotificacoesMobile(): Promise<string | null> {
-  garantirHandler();
-
-  if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync('metrologia-senai', {
-      name: 'Portal de Metrologia SENAI',
-      importance: Notifications.AndroidImportance.HIGH,
-      vibrationPattern: [0, 250, 250, 250],
-      lightColor: '#0072b2',
-    });
-  }
-
-  const { status: statusAtual } = await Notifications.getPermissionsAsync();
-  let statusFinal = statusAtual;
-  if (statusAtual !== 'granted') {
-    const { status } = await Notifications.requestPermissionsAsync();
-    statusFinal = status;
-  }
-  if (statusFinal !== 'granted') return null;
-
   try {
+    garantirHandler();
+
+    if (Platform.OS === 'android') {
+      await Notifications.setNotificationChannelAsync('metrologia-senai', {
+        name: 'Portal de Metrologia SENAI',
+        importance: Notifications.AndroidImportance.HIGH,
+        vibrationPattern: [0, 250, 250, 250],
+        lightColor: '#0072b2',
+      });
+    }
+
+    const { status: statusAtual } = await Notifications.getPermissionsAsync();
+    let statusFinal = statusAtual;
+    if (statusAtual !== 'granted') {
+      const { status } = await Notifications.requestPermissionsAsync();
+      statusFinal = status;
+    }
+    if (statusFinal !== 'granted') return null;
+
     const token = await Notifications.getExpoPushTokenAsync();
     return token.data ?? null;
   } catch {
-    // Em builds sem google-services.json/EAS projectId, notificações locais continuam funcionando normalmente
     return null;
   }
 }
