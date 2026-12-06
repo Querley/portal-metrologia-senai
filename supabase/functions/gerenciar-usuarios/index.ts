@@ -109,37 +109,41 @@ Deno.serve(async (requisicao) => {
 
     let usuarioClienteId: string | null = null;
     let linkSenhaFallback: string | null = null;
+    let emailEnviado = false;
+    let contaJaAtiva = false;
+    const origem = requisicao.headers.get('Origin');
+    const redirectTo = origem?.startsWith('http')
+      ? `${origem}/app-mobile?definir=senha`
+      : 'https://portal-metrologia-senai.vercel.app/app-mobile?definir=senha';
+
     const { data: listaUsers } = await admin.auth.admin.listUsers({ page: 1, perPage: 200 });
     const existente = listaUsers?.users?.find((u) => (u.email ?? '').toLowerCase() === emailSol);
     if (existente) {
       usuarioClienteId = existente.id;
+      contaJaAtiva = Boolean(existente.last_sign_in_at);
     } else {
-      const origem = requisicao.headers.get('Origin');
-      const redirectTo = origem?.startsWith('http') ? `${origem}/app-mobile?definir=senha` : undefined;
-      const { data: convite, error: erroConvite } = await admin.auth.admin.inviteUserByEmail(emailSol, {
-        redirectTo,
-        data: { nome: nomeSol, origem: 'demonstracao' },
+      const { data: criado, error: erroCreate } = await admin.auth.admin.createUser({
+        email: emailSol,
+        email_confirm: true,
+        user_metadata: { nome: nomeSol, origem: 'demonstracao' },
       });
-      if (!erroConvite && convite.user) {
-        usuarioClienteId = convite.user.id;
-      } else if (erroConvite && /rate\s*limit|email/i.test(erroConvite.message)) {
-        const { data: criado, error: erroCreate } = await admin.auth.admin.createUser({
-          email: emailSol,
-          email_confirm: true,
-          user_metadata: { nome: nomeSol, origem: 'demonstracao' },
-        });
-        if (erroCreate || !criado.user) {
-          return resposta({ erro: erroCreate?.message ?? erroConvite.message }, 409);
-        }
-        usuarioClienteId = criado.user.id;
+      if (erroCreate || !criado.user) {
+        return resposta({ erro: erroCreate?.message ?? 'Não foi possível criar a conta do cliente.' }, 409);
+      }
+      usuarioClienteId = criado.user.id;
+    }
+
+    if (!contaJaAtiva) {
+      const { error: erroReset } = await sessao.auth.resetPasswordForEmail(emailSol, { redirectTo });
+      if (!erroReset) {
+        emailEnviado = true;
+      } else {
         const { data: linkData } = await admin.auth.admin.generateLink({
           type: 'recovery',
           email: emailSol,
-          options: redirectTo ? { redirectTo } : undefined,
+          options: { redirectTo },
         });
         linkSenhaFallback = linkData?.properties?.action_link ?? null;
-      } else {
-        return resposta({ erro: erroConvite?.message ?? 'Não foi possível criar a conta do cliente.' }, 409);
       }
     }
 
@@ -197,12 +201,19 @@ Deno.serve(async (requisicao) => {
       return resposta({ erro: erroVinc.message || 'Conta criada, mas erro ao vincular solicitação.' }, 500);
     }
 
+    let mensagemRetorno = 'Solicitação aceita! Conta do cliente criada e e-mail para definir senha enviado.';
+    if (contaJaAtiva) {
+      mensagemRetorno = 'Solicitação aceita e vinculada à conta já ativa do cliente.';
+    } else if (!emailEnviado) {
+      mensagemRetorno = linkSenhaFallback
+        ? `Solicitação aceita e conta criada! Limite de e-mail atingido; link para definir senha: ${linkSenhaFallback}`
+        : 'Solicitação aceita e conta criada! O cliente pode usar "Esqueci minha senha" no login.';
+    }
+
     return resposta({
       solicitacao_id: vincId,
       link_senha: linkSenhaFallback,
-      mensagem: linkSenhaFallback
-        ? `Solicitação aceita e conta criada! Limite de e-mail do Supabase atingido; link para definir senha: ${linkSenhaFallback}`
-        : 'Solicitação aceita! Conta do cliente criada/vinculada e e-mail enviado.',
+      mensagem: mensagemRetorno,
     });
   }
 
