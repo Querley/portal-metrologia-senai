@@ -4,13 +4,13 @@ import type { PerfilInterno } from '@lib/contratos';
 const SUPABASE_URL_PADRAO = 'https://oddvwpqvkwudlmuegduq.supabase.co';
 
 const urlSupabase =
-  (typeof process !== 'undefined' &&
-    (process.env?.EXPO_PUBLIC_SUPABASE_URL || process.env?.NEXT_PUBLIC_SUPABASE_URL)) ||
+  process.env.EXPO_PUBLIC_SUPABASE_URL ||
+  process.env.NEXT_PUBLIC_SUPABASE_URL ||
   SUPABASE_URL_PADRAO;
 
 const chaveAnonima =
-  (typeof process !== 'undefined' &&
-    (process.env?.EXPO_PUBLIC_SUPABASE_ANON_KEY || process.env?.NEXT_PUBLIC_SUPABASE_ANON_KEY)) ||
+  process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ||
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
   '';
 
 let clienteInstancia: SupabaseClient | null = null;

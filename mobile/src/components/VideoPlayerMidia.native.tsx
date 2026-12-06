@@ -23,7 +23,7 @@ export function VideoAutoPlayMudo({
         usePoster={Boolean(posterResolvido)}
         style={styles.video}
         resizeMode={ResizeMode.CONTAIN}
-        shouldPlay={false}
+        shouldPlay
         isLooping
         isMuted
         useNativeControls
