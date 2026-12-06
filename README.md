@@ -5,7 +5,8 @@ Plataforma **Web e Mobile (React Native / Expo)** para solicitação, orçamento
 ## Acesso à homologação
 
 **Portal publicado (Vercel):** [portal-metrologia-senai.vercel.app](https://portal-metrologia-senai.vercel.app/)  
-**App Mobile Web:** [portal-metrologia-senai.vercel.app/app-mobile](https://portal-metrologia-senai.vercel.app/app-mobile)
+**App Mobile Web:** [portal-metrologia-senai.vercel.app/app-mobile](https://portal-metrologia-senai.vercel.app/app-mobile)  
+**App Android (.apk):** [GitHub Releases v1.0.0](https://github.com/Querley/portal-metrologia-senai/releases/tag/v1.0.0)
 
 O ambiente contém somente dados fictícios preparados para avaliação. Não envie informações pessoais, arquivos industriais ou dados confidenciais reais.
 
