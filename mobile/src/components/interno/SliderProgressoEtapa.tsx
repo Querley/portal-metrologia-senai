@@ -19,17 +19,38 @@ export function SliderProgressoEtapa({
   const valorLocalRef = useRef(valor);
   const arrastandoRef = useRef(false);
   const larguraTrilhoRef = useRef(260);
+  const trilhoXRef = useRef(0);
+  const trilhoNativoRef = useRef<View | null>(null);
   const divTrilhoRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    setValorLocal(valor);
-    valorLocalRef.current = valor;
+    if (!arrastandoRef.current) {
+      setValorLocal(valor);
+      valorLocalRef.current = valor;
+    }
   }, [valor]);
 
   function atualizarLocal(novo: number) {
     const limitado = Math.max(0, Math.min(100, Math.round(novo)));
     setValorLocal(limitado);
     valorLocalRef.current = limitado;
+  }
+
+  function atualizarPorPageX(pageX: number) {
+    const largura = larguraTrilhoRef.current;
+    if (largura <= 0) return;
+    const pct = ((pageX - trilhoXRef.current) / largura) * 100;
+    atualizarLocal(pct);
+  }
+
+  function medirTrilhoNativo(aposMedir?: () => void) {
+    trilhoNativoRef.current?.measureInWindow((x, _y, width) => {
+      if (width > 0) {
+        trilhoXRef.current = x;
+        larguraTrilhoRef.current = width;
+      }
+      aposMedir?.();
+    });
   }
 
   function calcularPctPorClientX(clientX: number): number {
@@ -116,28 +137,48 @@ export function SliderProgressoEtapa({
   return (
     <View style={[styles.linha, bloqueado && { opacity: 0.45 }]}>
       <View
-        style={styles.trilhoNativo}
-        onLayout={(e: { nativeEvent: { layout: { width: number } } }) => {
-          if (e.nativeEvent.layout.width > 0) {
-            larguraTrilhoRef.current = e.nativeEvent.layout.width;
-          }
+        ref={trilhoNativoRef}
+        style={styles.areaToqueNativa}
+        onLayout={() => {
+          medirTrilhoNativo();
         }}
         onStartShouldSetResponder={() => !bloqueado}
         onMoveShouldSetResponder={() => !bloqueado}
-        onResponderGrant={(e: { nativeEvent: { locationX: number } }) => {
-          atualizarLocal((e.nativeEvent.locationX / larguraTrilhoRef.current) * 100);
+        onResponderTerminationRequest={() => false}
+        onResponderGrant={(e: { nativeEvent: { pageX: number } }) => {
+          arrastandoRef.current = true;
+          const { pageX } = e.nativeEvent;
+          medirTrilhoNativo(() => atualizarPorPageX(pageX));
         }}
-        onResponderMove={(e: { nativeEvent: { locationX: number } }) => {
-          atualizarLocal((e.nativeEvent.locationX / larguraTrilhoRef.current) * 100);
+        onResponderMove={(e: { nativeEvent: { pageX: number } }) => {
+          atualizarPorPageX(e.nativeEvent.pageX);
         }}
         onResponderRelease={() => {
+          arrastandoRef.current = false;
+          aoConfirmar(valorLocalRef.current);
+        }}
+        onResponderTerminate={() => {
+          if (!arrastandoRef.current) return;
+          arrastandoRef.current = false;
           aoConfirmar(valorLocalRef.current);
         }}
       >
+        <View style={styles.trilhoNativo} pointerEvents="none">
+          <View
+            style={[
+              styles.preenchimentoNativo,
+              { width: `${valorLocal}%`, backgroundColor: corPreenchimento },
+            ]}
+          />
+        </View>
         <View
+          pointerEvents="none"
           style={[
-            styles.preenchimentoNativo,
-            { width: `${valorLocal}%`, backgroundColor: corPreenchimento },
+            styles.bolinhaNativa,
+            {
+              left: `${valorLocal}%`,
+              borderColor: corPreenchimento,
+            },
           ]}
         />
       </View>
@@ -151,11 +192,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    marginTop: 8,
+    marginTop: 6,
+  },
+  areaToqueNativa: {
+    flex: 1,
+    height: 36,
+    justifyContent: 'center',
+    position: 'relative',
   },
   trilhoNativo: {
-    flex: 1,
-    height: 22,
+    width: '100%',
+    height: 16,
     borderRadius: 999,
     backgroundColor: '#E2E8F0',
     overflow: 'hidden',
@@ -164,6 +211,16 @@ const styles = StyleSheet.create({
   preenchimentoNativo: {
     height: '100%',
     borderRadius: 999,
+  },
+  bolinhaNativa: {
+    position: 'absolute',
+    width: 22,
+    height: 22,
+    marginLeft: -11,
+    borderRadius: 11,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 2.5,
+    elevation: 3,
   },
   textoPct: {
     width: 42,
