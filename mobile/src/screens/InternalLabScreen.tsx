@@ -469,10 +469,10 @@ export function InternalLabScreen({
       const hash = await calcularSha256Hex(bytes);
       const caminho = `demonstracao/${orc.versao_id}.pdf`;
       const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
-      const blob = new Blob([buffer], { type: 'application/pdf' });
+      const corpoUpload = typeof document !== 'undefined' ? new Blob([buffer], { type: 'application/pdf' }) : buffer;
       const storage = supabase.storage.from('pre-propostas');
       await storage.remove([caminho]);
-      const up = await storage.upload(caminho, blob, { contentType: 'application/pdf', upsert: false });
+      const up = await storage.upload(caminho, corpoUpload, { contentType: 'application/pdf', upsert: false });
       if (up.error) {
         setAvisoOperacional(`Erro ao gerar PDF: ${up.error.message}`);
         return;
@@ -496,8 +496,9 @@ export function InternalLabScreen({
       }
       await recarregarContexto(perfil);
       setAvisoOperacional('PDF gerado, registrado com SHA-256 e pré-proposta publicada para o cliente!');
-    } catch {
-      setAvisoOperacional('Falha ao gerar PDF e publicar pré-proposta.');
+    } catch (erro) {
+      const detalhe = erro instanceof Error ? erro.message : 'erro inesperado';
+      setAvisoOperacional(`Falha ao gerar PDF e publicar pré-proposta: ${detalhe}`);
     }
   }
 
