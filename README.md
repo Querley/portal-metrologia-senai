@@ -4,25 +4,35 @@ Plataforma **Web e Mobile (React Native / Expo)** para solicitação, orçamento
 
 ## Acesso à homologação
 
-**Portal publicado:** [portal-metrologia-senai.querleyjuniorodrigue.chatgpt.site](https://portal-metrologia-senai.querleyjuniorodrigue.chatgpt.site/)
+**Portal publicado (Vercel):** [portal-metrologia-senai.vercel.app](https://portal-metrologia-senai.vercel.app/)  
+**App Mobile Web:** [portal-metrologia-senai.vercel.app/app-mobile](https://portal-metrologia-senai.vercel.app/app-mobile)
 
 O ambiente contém somente dados fictícios preparados para avaliação. Não envie informações pessoais, arquivos industriais ou dados confidenciais reais.
 
-### Contas da equipe
+### Contas da equipe (1 Administrador, 3 Validadores, 4 Técnicos)
 
 | Perfil | Nome | E-mail | Senha |
 | --- | --- | --- | --- |
 | Administrador | Matheus Silva | `matheus.silva.demo@fieg.com.br` | `matheus.silva.demo` |
 | Validador | Sebastião | `sebastiao.demo@fieg.com.br` | `sebastiao.demo` |
+| Validador | Helena Duarte | `helena.duarte.demo@fieg.com.br` | `helena.duarte.demo` |
+| Validador | Rafael Nogueira | `rafael.nogueira.demo@fieg.com.br` | `rafael.nogueira.demo` |
 | Técnico | João Rodrigues | `joao.rodrigues.demo@fieg.com.br` | `joao.rodrigues.demo` |
+| Técnico | Lucas Ferreira | `lucas.ferreira.demo@fieg.com.br` | `lucas.ferreira.demo` |
+| Técnico | Mariana Costa | `mariana.costa.demo@fieg.com.br` | `mariana.costa.demo` |
+| Técnico | Gabriel Mendes | `gabriel.mendes.demo@fieg.com.br` | `gabriel.mendes.demo` |
 
-### Contas de clientes
+### Contas de clientes (7 empresas industriais)
 
 | Nome | Empresa | E-mail | Senha |
 | --- | --- | --- | --- |
-| Camila Ferreira | Metalforte | `camila.ferreira@metalforte.test` | `camila.ferreira` |
-| Bruno Almeida | Aerotech | `bruno.almeida@aerotech.test` | `bruno.almeida` |
-| Larissa Campos | Precision | `larissa.campos@precision.test` | `larissa.campos` |
+| Camila Ferreira | Metalforte Componentes Industriais | `camila.ferreira@metalforte.test` | `camila.ferreira` |
+| Bruno Almeida | Aerotech Sistemas Aeronáuticos | `bruno.almeida@aerotech.test` | `bruno.almeida` |
+| Larissa Campos | Precision Bombas e Válvulas | `larissa.campos@precision.test` | `larissa.campos` |
+| Eduardo Santana | Engrenagens Goiás Ltda | `eduardo.santana@engrenagens.test` | `eduardo.santana` |
+| Patrícia Lima | Ferramentaria Planalto S.A. | `patricia.lima@planalto.test` | `patricia.lima` |
+| Rodrigo Vasconcelos | TermoPlast Moldes Técnicos | `rodrigo.vasconcelos@termoplast.test` | `rodrigo.vasconcelos` |
+| Beatriz Azevedo | AgroMec Implementos Agrícolas | `beatriz.azevedo@agromec.test` | `beatriz.azevedo` |
 
 As credenciais são exclusivas da homologação e estão publicadas intencionalmente para permitir a avaliação. A aplicação final deve usar contas individuais e senhas privadas.
 
@@ -134,43 +144,38 @@ Os valores são determinísticos. O assistente textual não calcula preços, qua
 | --- | --- |
 | Interface Web | Next.js 16, React 19, TypeScript 5 e CSS responsivo |
 | Aplicativo Mobile | React Native 0.79, Expo SDK 53, TypeScript 5 (`mobile/`) compartilhando `lib/` |
-| Assistentes de IA | Chatbot Público (Visitante) + Chatbot Interno do Laboratório + Assistente Sanitizado (`lib/chatbot-metrologia.ts` + Gemini 2.5 Flash opcional) |
+| Assistentes de IA | Chatbot Público e Chatbot Interno conectados ao **Gemini Flash-Lite / Flash** (`app/api/chatbot` na Web e Supabase Edge Function `chatbot` no App nativo) |
 | Validação e cálculos | Zod e Decimal.js |
 | Ícones e acessibilidade | Lucide React, navegação por teclado, foco visível e VLibras |
-| Backend | Supabase PostgreSQL, Auth, Storage, Realtime, RPCs e Edge Functions |
+| Backend | Supabase PostgreSQL, Auth, Storage, Realtime, RPCs e Edge Functions (`chatbot`, `gerenciar-usuarios`) |
 | Segurança | Row Level Security, funções protegidas, trilha de auditoria e documentos privados com SHA-256 |
 | Testes | Vitest, Playwright e pgTAP |
-| Qualidade | ESLint, TypeScript e GitHub Actions |
-| Hospedagem | Sites sobre runtime compatível com Cloudflare Workers |
+| Qualidade | ESLint, TypeScript e GitHub Actions (`.github/workflows/qualidade.yml` e `android-apk.yml`) |
+| Hospedagem | Vercel (Next.js 16) + Supabase Cloud |
 
 ## Aplicativo Mobile (React Native / Expo), Simulador e Chatbots
 
-O repositório inclui o aplicativo mobile completo em `mobile/`, construído em **React Native (Expo)** sobre o mesmo backend Supabase e regras de domínio compartilhadas em `lib/`, além de um **Simulador Mobile interativo em proporção real `9:19.5` (`375×812`)** acessível diretamente em `/app-mobile`:
+O repositório inclui o aplicativo mobile completo em `mobile/`, construído em **React Native (Expo)** sobre o mesmo backend Supabase e regras de domínio compartilhadas em `lib/`, além da versão web responsiva acessível em `/app-mobile` (com alternância automática para tela cheia em dispositivos móveis e links de definição de senha):
 
 1. **Área Pública (`PublicAreaScreen` — PT-BR, EN e DE):**
-   - Vitrine do laboratório com vídeos `16:9` (`autoPlay` silencioso) e carrossel da estrutura real;
-   - Setores atendidos, eventos/novidades, catálogo dos 10 serviços e 6 máquinas ZEISS (com ficha técnica em modal);
-   - Formulário público de solicitação de orçamento e **Chatbot Público do Laboratório**.
-2. **Login em Produção (`LoginScreen`):**
-   - Autenticação real via Supabase (`signInWithPassword` + recuperação de senha), identificando automaticamente se o usuário pertence ao Portal do Cliente ou à Equipe Interna (`tecnico`, `validador` ou `administrador`).
-3. **Área Autenticada do Cliente (`ClientAreaScreen` — sem Chatbot):**
-   - Widgets KPI clicáveis, busca por protocolo/serviço/material/etapa/data, filtros e ordenação completa;
-   - Acompanhamento de múltiplos trabalhos, visualização/download do PDF oficial da pré-proposta, aceite/recusa persistente, abertura de novo trabalho com **upload real de PDF/CAD** no Storage e mensagens com envio via `Enter`.
-4. **Portal Operacional Interno (`InternalLabScreen` + módulos em `mobile/src/components/interno/`):**
-   - **Visão Geral (BI):** KPIs clicáveis, gráficos de pizza (Ciclo de Valor e Pipeline de Propostas), Ranking de Demanda por Serviço, gráfico comparativo de horas (Planejado × Realizado) e indicadores executivos;
-   - **Solicitações & PDFs (`SolicitacoesTab`):** KPIs clicáveis, filtros avançados, vinculação ao cliente, abertura de PDFs assinados e atalho para elaborar pré-proposta;
-   - **Orçamentos & Propostas (`OrcamentosTab`):** criação vinculada com custo-hora automático por máquina, revisão de devolvidas, aprovação, devolução/rejeição, geração de PDF com SHA-256 e publicação (exclusivo Admin), confirmação de início de trabalho e restrição de valores/PDFs ao Técnico;
-   - **Execuções (`ExecucoesTab` + `SliderProgressoEtapa`):** etapas colapsáveis com ordem sequencial obrigatória, slider tátil (`0%`–`100%`) estilo brilho de tela, retorno justificado de etapa, atribuição de técnico, fechamento técnico e aprovação/devolução;
-   - **Conhecimento (`ConhecimentoTab`):** criação e formalização de lições aprendidas + recomendador `Q1–Q3`;
-   - **Mensagens (`InternalLabScreen`):** histórico por protocolo com abertura de anexos e envio via `Enter`;
-   - **Custos por Máquina (`CustosTab`):** edição inline logo abaixo de cada máquina e controle exclusivo do Administrador para ativar/desativar equipamentos (ex.: `CONTURA`);
-   - **CMS (`CmsTab`):** editor de conteúdo público para Validador/Administrador;
-   - **Chatbot Interno + Assistente Sanitizado:** dossiê rápido por serviço/protocolo e prévia de sanitização LGPD.
-
-### Próximas etapas planejadas (Roadmap)
-- Upgrade dos Chatbots Público e Interno para **IA generativa conversacional** integrada aos dados do sistema;
-- Empacotamento e geração de build **Android nativo instalável (`.apk`)** via Expo / Android Studio;
-- **Integração MCP (Model Context Protocol) com Google Calendar** para consulta de disponibilidade e gestão de agendamentos do laboratório.
+   - Vitrine do laboratório com vídeo de apresentação `16:9` e carrossel da estrutura real, consumindo o CMS publicado;
+   - Setores atendidos, catálogo dos serviços e 6 equipamentos ZEISS (com ficha técnica em modal);
+   - Formulário público de solicitação de orçamento (com prazo desejado, prazo de pagamento e canal alternativo por e-mail) + **Chatbot Público com Gemini AI**.
+2. **Login e Redefinição de Senha (`LoginScreen`):**
+   - Autenticação via Supabase (`signInWithPassword`), recuperação de senha e fluxo completo de definição de senha por e-mail (`PASSWORD_RECOVERY`), além de sessões isoladas por aba no navegador (`sessionStorage`).
+3. **Área Autenticada do Cliente (`ClientAreaScreen`):**
+   - Widgets KPI clicáveis, busca/filtros colapsáveis, acompanhamento de múltiplos trabalhos, visualização/download do PDF oficial da pré-proposta, aceite/recusa com justificativa, abertura de novo trabalho com **upload real de PDF/CAD** e troca de mensagens.
+4. **Portal Operacional Interno (`InternalLabScreen` + `mobile/src/components/interno/`):**
+   - **Visão Geral (`GraficosVisaoMobile`):** KPIs clicáveis, *Panorama Acionável* fixo e seções gráficas colapsáveis (Ciclo de Valor, Pipeline, Demanda por Serviço, Planejado × Realizado com dropdown);
+   - **Lições (`ConhecimentoTab`):** criação e formalização de lições aprendidas com presets padronizados + **Simulador de Horas** normalizado por peça;
+   - **Solicitações (`SolicitacoesTab`):** aceite/criação de conta ou recusa para novos clientes sem conta, vinculação de clientes recorrentes, abertura de anexos e criação de pré-propostas;
+   - **Orçamentos (`OrcamentosTab`):** seleção de **múltiplos equipamentos**, escala automática por quantidade de peças, recomendação inline de horas (**Faixa típica**), revisão com código/versão visível, aprovação, devolução/rejeição, geração de PDF com SHA-256 e publicação (exclusivo Admin);
+   - **Execuções (`ExecucoesTab` + `SliderProgressoEtapa`):** etapas colapsáveis sequenciais, slider tátil (`0%`–`100%`), retorno justificado de etapa, atribuição de técnico, fechamento técnico com motivos padronizados e aprovação/devolução;
+   - **Mensagens (`MensagensTab`):** busca/filtragem separada acima do chat por protocolo com anexos;
+   - **Custos por Máquina (`CustosTab`):** versionamento de custo-hora e ativação/desativação de equipamentos (exclusivo Admin);
+   - **CMS Direto (`CmsTab`):** publicação direta (Admin-only) nos três idiomas com upload nativo de imagem/vídeo;
+   - **Gestão Administrativa (`AdminTab`):** gestão de equipe (adicionar, alterar função, remover), edição/bloqueio de clientes (com revogação automática de sessão e envio de reset ao trocar e-mail) e convites;
+   - **Chatbot Interno (`Chatbot IA`):** analista operacional conectado ao Gemini AI com catálogo ZEISS e contexto filtrado por perfil.
 
 ### Como executar o App Mobile (React Native / Expo) e o Simulador Web
 
@@ -182,8 +187,6 @@ cd mobile
 npm install
 npx expo start
 ```
-
-Você pode abrir no **Expo Go** (Android/iOS), emulador Android (`npm run android`) ou navegador (`npm run web`). As variáveis públicas (`EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY`, `EXPO_PUBLIC_PORTAL_URL`) ficam em `mobile/.env` (não versionado).
 
 Para gerar o `.apk` instalável no Android (localmente ou via `.github/workflows/android-apk.yml` no GitHub Actions):
 

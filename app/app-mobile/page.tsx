@@ -6,10 +6,23 @@ import MobileApp from '../../mobile/App';
 
 export default function PaginaSimuladorMobile() {
   const [modoMoldura, setModoMoldura] = useState<'celular' | 'tela-cheia'>('celular');
+  const [ocultarBarraSimulador, setOcultarBarraSimulador] = useState(false);
   const [escalaAuto, setEscalaAuto] = useState<number>(1);
   const [modoEscala, setModoEscala] = useState<'auto' | '100'>('auto');
 
   useEffect(() => {
+    const href = window.location.href;
+    const ehResetOuMobile =
+      window.innerWidth < 768 ||
+      href.includes('definir=senha') ||
+      href.includes('type=recovery') ||
+      href.includes('type=invite');
+    if (ehResetOuMobile) {
+      queueMicrotask(() => {
+        setModoMoldura('tela-cheia');
+        setOcultarBarraSimulador(true);
+      });
+    }
     function calcularEscalaIdeal() {
       // Altura total do chassi do smartphone = 836px + 54px do header + 28px de margem
       const alturaDisponivel = window.innerHeight - 76;
@@ -58,6 +71,7 @@ export default function PaginaSimuladorMobile() {
       `}</style>
 
       {/* Barra de controle do Simulador no topo */}
+      {!ocultarBarraSimulador && (
       <header
         style={{
           height: '52px',
@@ -160,6 +174,7 @@ export default function PaginaSimuladorMobile() {
           </Link>
         </div>
       </header>
+      )}
 
       {/* Corpo com o Simulador de Smartphone em Proporção Real 9:19.5 */}
       <main
